@@ -20,6 +20,7 @@ import { htmlExamplePlugin } from "../crawler-platform/examples/html/plugin";
 import { jsonExamplePlugin } from "../crawler-platform/examples/json/plugin";
 import { parseCrawlerPluginManifest } from "../crawler-platform/sdk/manifest";
 import { bundleCrawlerPlugin } from "../crawler-platform/testing/bundle-plugin";
+import { hackernewsPlugin } from "../crawler-platform/plugins/hackernews/plugin";
 import performanceExamplePlugin from "../crawler-platform/examples/performance/plugin";
 import { createServerCrawlerPluginRuntime } from "../server/crawler-plugin-runtime.node.ts";
 import { bundlePluginPackage, runPluginFixtureTests, validatePluginDirectory } from "../crawler-platform/cli";
@@ -77,6 +78,29 @@ describe("crawler plugin SDK and core", () => {
             },
         ]);
         expect(registry.listSources()).toHaveLength(3);
+    });
+
+    it("preserves HN HTML submission times by matching the discussion ID", async () => {
+        const registry = new CrawlerPluginRegistry();
+        registry.register(hackernewsPlugin);
+        const html = `<table><tr class="athing" id="123"><td class="title"><span class="titleline"><a href="https://example.test">Story A</a></span></td></tr>
+        <tr><td><span class="age" title="2026-11-28T22:12:15"><a href="item?id=123">1 hour ago</a></span></td></tr>
+        <tr class="athing" id="124"><td class="title"><span class="titleline"><a href="https://example.test">Story B</a></span></td></tr>
+        <tr><td><span class="age" title="invalid"><a href="item?id=124">2 hours ago</a></span></td></tr>
+        <tr class="athing" id="125"><td class="title"><span class="titleline"><a href="https://example.test">Story C</a></span></td></tr>
+        <tr><td><span class="age" title="2026-11-28T20:19:37"><a href="item?id=999">2 hours ago</a></span></td></tr></table>`;
+        const items = await registry.collect(
+            "org.latestnews.hackernews/hackernews",
+            createContext({
+                "https://news.ycombinator.com": htmlResponse(html),
+            })
+        );
+        expect(items.map((item) => item.publishedAt)).toEqual([
+            Date.parse("2026-11-28T22:12:15Z"),
+            undefined,
+            undefined,
+        ]);
+        expect(items[0].id).toBe(await generateUrlHashId("https://news.ycombinator.com/item?id=123"));
     });
 
     it("runs the bundled JSON plugin artifact in the Node process host", async () => {
@@ -143,6 +167,10 @@ describe("crawler plugin SDK and core", () => {
             { directory: join(fixtureRoot, "html"), manifest: htmlExamplePlugin.manifest },
             { directory: join(fixtureRoot, "rss"), manifest: rssExamplePlugin.manifest },
             { directory: join(fixtureRoot, "performance"), manifest: performanceExamplePlugin.manifest },
+            {
+                directory: join(process.cwd(), "crawler-platform", "plugins", "hackernews"),
+                manifest: hackernewsPlugin.manifest,
+            },
             {
                 directory: join(process.cwd(), "crawler-platform", "plugins", "pcbeta"),
                 manifest: pcbetaPlugin.manifest,

@@ -19,7 +19,7 @@
     {
       "id": "org.latestnews.hackernews",
       "name": "Hacker News",
-      "versions": [{ "version": "0.1.0", "sourcePath": "plugins/hackernews" }]
+      "versions": [{ "version": "0.1.1", "sourcePath": "plugins/hackernews" }]
     }
   ]
 }

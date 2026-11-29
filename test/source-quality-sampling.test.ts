@@ -47,6 +47,47 @@ describe("source quality sampling", () => {
         expect(result.durationMs).toBe(0);
     });
 
+    it("excludes future and invalid publication times from freshness", async () => {
+        const now = Date.parse("2026-11-29T00:00:00Z");
+        const result = await sampleSourceQuality(source, {
+            origin: "http://127.0.0.1:3000",
+            now: () => now,
+            fetchImpl: async () =>
+                new Response(
+                    JSON.stringify({
+                        data: {
+                            status: "success",
+                            items: [
+                                { pubDate: "2026-11-30T00:00:00Z" },
+                                { pubDate: 0 },
+                                { pubDate: "2026-11-28T23:00:00" },
+                                { pubDate: String((now - 60000) / 1000) },
+                            ],
+                        },
+                    })
+                ),
+        });
+        expect(result.newestPublishedAt).toBe(now - 60000);
+        expect(result.freshnessMs).toBe(60000);
+    });
+
+    it("does not claim freshness when every publication time is missing or unusable", async () => {
+        const now = Date.parse("2026-11-29T00:00:00Z");
+        const result = await sampleSourceQuality(source, {
+            origin: "http://127.0.0.1:3000",
+            now: () => now,
+            fetchImpl: async () =>
+                new Response(
+                    JSON.stringify({
+                        data: { status: "success", items: [{}, { pubDate: -1 }, { pubDate: "2026-11-30T00:00:00Z" }] },
+                    })
+                ),
+        });
+        expect(result.itemCount).toBe(3);
+        expect(result.newestPublishedAt).toBeUndefined();
+        expect(result.freshnessMs).toBeUndefined();
+    });
+
     it("records HTTP failures without retaining the response body", async () => {
         const result = await sampleSourceQuality(source, {
             origin: "http://localhost:3000",
