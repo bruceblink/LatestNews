@@ -3,8 +3,17 @@
   "responses": {
     "https://api.juejin.cn/content_api/v1/content/article_rank?category_id=1&type=hot&spider=0": {
       "status": 200,
-      "headers": { "content-type": "application/json" },
+      "headers": {
+        "content-type": "application/json"
+      },
       "bodyFile": "fixture.json"
+    },
+    "https://juejin.cn/post/1234567890": {
+      "status": 200,
+      "headers": {
+        "content-type": "text/html"
+      },
+      "bodyFile": "article.html"
     }
   },
   "cases": [
@@ -13,7 +22,8 @@
       "expectedItems": [
         {
           "title": "Juejin fixture headline",
-          "url": "https://juejin.cn/post/fixture-1"
+          "url": "https://juejin.cn/post/1234567890",
+          "publishedAt": 1792220400000
         }
       ]
     }

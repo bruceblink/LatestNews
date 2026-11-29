@@ -3,7 +3,9 @@
   "responses": {
     "https://www.freebuf.com/rss": {
       "status": 200,
-      "headers": { "content-type": "application/rss+xml" },
+      "headers": {
+        "content-type": "application/rss+xml"
+      },
       "bodyFile": "fixture.xml"
     }
   },
@@ -14,7 +16,7 @@
         {
           "title": "Freebuf fixture headline",
           "url": "https://www.freebuf.com/articles/1",
-          "publishedAt": "Sun, 18 Oct 2026 07:00:00 GMT"
+          "publishedAt": 1792306800000
         }
       ]
     }
