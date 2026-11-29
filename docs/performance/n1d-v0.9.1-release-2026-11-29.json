@@ -1,0 +1,185 @@
+{
+  "tag": "v0.9.1",
+  "id": 459576292,
+  "immutable": true,
+  "published": "2026-11-26T16:23:27Z",
+  "assets": [
+    {
+      "name": "latest-linux-arm64.yml",
+      "size": 557,
+      "digest": "sha256:f161c6430b648dcd75acec0f045b5020a0e81f57f23eb6e3fc82951055a4dfd7",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/latest-linux-arm64.yml",
+      "verifiedSize": 557,
+      "verifiedSha256": "f161c6430b648dcd75acec0f045b5020a0e81f57f23eb6e3fc82951055a4dfd7"
+    },
+    {
+      "name": "latest-linux.yml",
+      "size": 553,
+      "digest": "sha256:d46bd1b34f649b7fb9eb58107ee452d5ab2708813c8e227f0c9cc078d5ffb89f",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/latest-linux.yml",
+      "verifiedSize": 553,
+      "verifiedSha256": "d46bd1b34f649b7fb9eb58107ee452d5ab2708813c8e227f0c9cc078d5ffb89f"
+    },
+    {
+      "name": "latest-mac.yml",
+      "size": 522,
+      "digest": "sha256:29a4ecef01a4afc4aea9b3d10fbf76783f919d5e41b4787a29d5a6175d9356ed",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/latest-mac.yml",
+      "verifiedSize": 522,
+      "verifiedSha256": "29a4ecef01a4afc4aea9b3d10fbf76783f919d5e41b4787a29d5a6175d9356ed"
+    },
+    {
+      "name": "latest.yml",
+      "size": 524,
+      "digest": "sha256:58ec3f4596c7cededd35ea0907f9bc87a9435a060885b0403db202e82c90dfbd",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/latest.yml",
+      "verifiedSize": 524,
+      "verifiedSha256": "58ec3f4596c7cededd35ea0907f9bc87a9435a060885b0403db202e82c90dfbd"
+    },
+    {
+      "name": "LatestNews-0.9.1-Linux-amd64.deb",
+      "size": 118428024,
+      "digest": "sha256:2ad1024835a1fc64e8ce8ba31d066b9d1b3f35d14141e701a8a758527dadc76c",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Linux-amd64.deb",
+      "verifiedSize": 118428024,
+      "verifiedSha256": "2ad1024835a1fc64e8ce8ba31d066b9d1b3f35d14141e701a8a758527dadc76c"
+    },
+    {
+      "name": "LatestNews-0.9.1-Linux-arm64.AppImage",
+      "size": 155259603,
+      "digest": "sha256:70761736f3f7a7c23a0838199d126014c4e595f0615f751b31269ed5878a3b8d",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Linux-arm64.AppImage",
+      "verifiedSize": 155259603,
+      "verifiedSha256": "70761736f3f7a7c23a0838199d126014c4e595f0615f751b31269ed5878a3b8d"
+    },
+    {
+      "name": "LatestNews-0.9.1-Linux-arm64.deb",
+      "size": 113506168,
+      "digest": "sha256:79b0d97b7d26114a42c20fe133a7a02a402e67fba998d378370e317c9df1892c",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Linux-arm64.deb",
+      "verifiedSize": 113506168,
+      "verifiedSha256": "79b0d97b7d26114a42c20fe133a7a02a402e67fba998d378370e317c9df1892c"
+    },
+    {
+      "name": "LatestNews-0.9.1-Linux-x86_64.AppImage",
+      "size": 154069763,
+      "digest": "sha256:0b5e389063a5b2d26f8a84f1b63ec560d6fa3a0b367c6ce4176963039fc3afd8",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Linux-x86_64.AppImage",
+      "verifiedSize": 154069763,
+      "verifiedSha256": "0b5e389063a5b2d26f8a84f1b63ec560d6fa3a0b367c6ce4176963039fc3afd8"
+    },
+    {
+      "name": "LatestNews-0.9.1-macOS-arm64.dmg",
+      "size": 158781111,
+      "digest": "sha256:993ca71b62e9aa0af17474d7de365d0e71eb4918016c9207e50fb84669036c02",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-macOS-arm64.dmg",
+      "verifiedSize": 158781111,
+      "verifiedSha256": "993ca71b62e9aa0af17474d7de365d0e71eb4918016c9207e50fb84669036c02"
+    },
+    {
+      "name": "LatestNews-0.9.1-macOS-arm64.dmg.blockmap",
+      "size": 166502,
+      "digest": "sha256:210a90350e700b6cef2edb2b845279d6641572a6c220dd497829938c2f2b2de6",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-macOS-arm64.dmg.blockmap",
+      "verifiedSize": 166502,
+      "verifiedSha256": "210a90350e700b6cef2edb2b845279d6641572a6c220dd497829938c2f2b2de6"
+    },
+    {
+      "name": "LatestNews-0.9.1-macOS-arm64.zip",
+      "size": 153320889,
+      "digest": "sha256:915f6caa15677bb80222a6c5279841fcdfa02d5a0146a14c4ef39764f6ebcf1d",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-macOS-arm64.zip",
+      "verifiedSize": 153320889,
+      "verifiedSha256": "915f6caa15677bb80222a6c5279841fcdfa02d5a0146a14c4ef39764f6ebcf1d"
+    },
+    {
+      "name": "LatestNews-0.9.1-macOS-arm64.zip.blockmap",
+      "size": 161239,
+      "digest": "sha256:29ad0405adf108ca8dc89fc03c5c566f7b6d07f3c172c25d1a0f9b044c88eaaf",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-macOS-arm64.zip.blockmap",
+      "verifiedSize": 161239,
+      "verifiedSha256": "29ad0405adf108ca8dc89fc03c5c566f7b6d07f3c172c25d1a0f9b044c88eaaf"
+    },
+    {
+      "name": "LatestNews-0.9.1-Web.zip",
+      "size": 10638514,
+      "digest": "sha256:1c154b645489f21612fb588955b7716e86b1e114b0f71585548b95cfb83e207f",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Web.zip",
+      "verifiedSize": 10638514,
+      "verifiedSha256": "1c154b645489f21612fb588955b7716e86b1e114b0f71585548b95cfb83e207f"
+    },
+    {
+      "name": "LatestNews-0.9.1-Windows-arm64.exe",
+      "size": 134165841,
+      "digest": "sha256:9da07c87a66906fe5d077568e977546930a78d9101affca7fcd784597dbe9248",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Windows-arm64.exe",
+      "verifiedSize": 134165841,
+      "verifiedSha256": "9da07c87a66906fe5d077568e977546930a78d9101affca7fcd784597dbe9248"
+    },
+    {
+      "name": "LatestNews-0.9.1-Windows-arm64.exe.blockmap",
+      "size": 141005,
+      "digest": "sha256:534d39695a8595a6c99e35c7736cfdb82c8245496dd351e3d44b6ab4e232a119",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Windows-arm64.exe.blockmap",
+      "verifiedSize": 141005,
+      "verifiedSha256": "534d39695a8595a6c99e35c7736cfdb82c8245496dd351e3d44b6ab4e232a119"
+    },
+    {
+      "name": "LatestNews-0.9.1-Windows-x64.exe",
+      "size": 139792706,
+      "digest": "sha256:86d1ee080a82a271eec660f75900802303fbc07635c39a5319935789a1798619",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Windows-x64.exe",
+      "verifiedSize": 139792706,
+      "verifiedSha256": "86d1ee080a82a271eec660f75900802303fbc07635c39a5319935789a1798619"
+    },
+    {
+      "name": "LatestNews-0.9.1-Windows-x64.exe.blockmap",
+      "size": 148265,
+      "digest": "sha256:dcabd9afeb5b2857ad531e4f13ef54867e9be234729c4844955c0c084cb026e1",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/LatestNews-0.9.1-Windows-x64.exe.blockmap",
+      "verifiedSize": 148265,
+      "verifiedSha256": "dcabd9afeb5b2857ad531e4f13ef54867e9be234729c4844955c0c084cb026e1"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 1660,
+      "digest": "sha256:da59fce07d13dfa85532abb7fe2b7a7d0d965ef42827f5ad5c7c4353bd714579",
+      "url": "https://github.com/bruceblink/LatestNews/releases/download/v0.9.1/SHA256SUMS.txt",
+      "verifiedSize": 1660,
+      "verifiedSha256": "da59fce07d13dfa85532abb7fe2b7a7d0d965ef42827f5ad5c7c4353bd714579"
+    }
+  ],
+  "developmentBase": "8f78f36fdc6f841325d8ae9743767c5f0622248c",
+  "tagCommit": "4a28eabcc9fd169564465f8765d5706a78644f37",
+  "totalBytes": 1138583446,
+  "verifiedAssets": 18,
+  "checksumEntries": 17,
+  "verifiedManifests": 4,
+  "verifiedUpdateReferences": 8,
+  "regeneratedChecksumMatches": true,
+  "webPackage": {
+    "version": "0.9.1",
+    "sourceCount": 60,
+    "cache": "ok",
+    "articleIndex": "ok",
+    "ftsAudit": "verified",
+    "pendingIngest": 0,
+    "pendingFts": 0,
+    "untrackedCache": 0,
+    "searchStatus": "ok",
+    "gracefulShutdown": true
+  },
+  "linuxPackage": {
+    "version": "0.9.1",
+    "packaged": true,
+    "windows": 1,
+    "headlineVisible": true,
+    "httpRejected": true,
+    "configUnchanged": true,
+    "temporaryTrustedCA": true,
+    "sandboxDisabled": true,
+    "pageErrors": 0,
+    "closed": true
+  },
+  "scope": "Isolated official package verification; no installation, signature, production or Docker acceptance."
+}

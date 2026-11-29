@@ -1,6 +1,6 @@
 # LatestNews 主线开发计划
 
-更新于 2026-11-28。审查基线为 `a222a88`（PR #33 已合并）。正式发布基线为 v0.9.1 / `4a28eab`，与开发主线分开记录。当前开发主线为 `8ba5588`。本文件第 1 节与第 2 节当前路线、2.9 验收切片是执行依据；第 2.1–2.8 和第 3–10 节保留已完成工作的历史、验收方法和约束，旧顺序或状态与当前路线冲突时以后者为准。证据见[2026-11-26 主线复审](docs/reviews/2026-11-26-main-audit.md)及[前次代码审查](docs/reviews/2026-11-25-main-audit.md)。
+更新于 2026-11-29。审查基线为 `a222a88`（PR #33 已合并）。正式发布基线为 v0.9.1 / `4a28eab`，与开发主线分开记录。本次开发基线为 `8f78f36`。本文件第 1 节与第 2 节当前路线、2.9 验收切片是执行依据；第 2.1–2.8 和第 3–10 节保留已完成工作的历史、验收方法和约束，旧顺序或状态与当前路线冲突时以后者为准。证据见[2026-11-26 主线复审](docs/reviews/2026-11-26-main-audit.md)及[前次代码审查](docs/reviews/2026-11-25-main-audit.md)。
 
 ## 1. 当前交付与审查
 
@@ -10,7 +10,7 @@ LatestNews 的主线是来源发现、关注、阅读、保存和回看。Web/PW
 
 | 范围 | 开发/验收状态 | 剩余条件 |
 | --- | --- | --- |
-| 发布 | [v0.9.1](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.1) 已发布；远端标签指向 `4a28eab` | v0.9.1 的实机安装、升级、签名和 Docker 运行仍按 N1-D 单独验收；不移动已有不可变标签 |
+| 发布 | [v0.9.1](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.1) 已发布；远端标签指向 `4a28eab` | v0.9.1 的 18 项实际资产、更新清单、Web/Linux amd64 提取包验证通过；实机安装、升级、签名和 Docker 运行另验；不移动已有不可变标签 |
 | 开发 | main `8ba5588`，版本字段 0.9.1；Node 22.23.4 / pnpm 12.21.0，React 18.3.1 | 当前主线已包含洞察时间回退、Toast、表单控件声明和滚动条修复；下一代码切片需新的授权或外部验收条件 |
 | 回归 | 当前主线 665 项 Vitest、lint、Node/Web/Electron typecheck、Node/Pages 构建通过；Cloudflare Pages 部署 `2bdbb5b1-e459-4f68-81ad-8b6acfd28f5b` 的 build/deploy 均成功 | 目标 D1、真实上游、实机和生产采集质量仍分别验收；当前未把这些本地结果当作生产通过 |
 | N3/N5 采集 | N3-E 输入安全、本地可信插件/来源/宿主、SourceEngine/FetchScheduler 已实现；4/6/8 全 API 与回环重复性通过；默认并发 8；A15 固定清单响应边界已加固 | A09 本地验收通过；A13、真实 Docker、目标 Pages、真实上游与七天来源质量观察仍待验收 |
@@ -34,7 +34,7 @@ LatestNews 的主线是来源发现、关注、阅读、保存和回看。Web/PW
 | 3 | N3-G2：请求级观测与健康持久化 | P1 | #37 已变基合并，CI 通过；A13 本地及实际 Pages 产物隔离 D1 验收通过；[报告](docs/performance/n3g2-request-source-health.md)；目标部署另验 |
 | 4 | N4-P2：独立有界索引维护与积压治理 | P1 | #38 已变基合并，CI 通过；A11；本地与实际 Pages 隔离 D1 正确性通过；[报告](docs/performance/n4p2-bounded-maintenance.md)；持续负载转 P3，生产调度另行授权 |
 | 5 | N4-P3：持续写入及审计锁性能验收 | P1 | 本地 SQLite 正式 1800 秒验收通过（1800 写/3600 读、6 次重建、零跳过/错误、最终一致）；[报告](docs/performance/n4p3-formal-online-acceptance.md)；27 轮规模对照与三组 DELETE/WAL 对照通过相应门槛；保留生产默认，目标 D1 另验 |
-| 并行 | N1-D：v0.9.0 资产与正式包验收 | P1 | 公开资产全量复算、Web/Linux amd64 正式包启动及 OCI 双架构清单核验通过；[报告](docs/performance/n1d-v0.9.0-release.md)；安装/升级/签名/Docker 运行另验；下版发布另行授权 |
+| 并行 | N1-D：v0.9.1 资产与正式包验收 | P1 | 18 项正式资产、四份清单、Web/Linux amd64 提取包验证及未来发布校验加固通过；[报告](docs/performance/n1d-v0.9.1-release.md)；v0.9.1 OCI/安装/升级/签名/Docker 运行另验；下版发布另行授权 |
 | 延后 | N2-D1：SyncHub 传输与连接验证 | P0 | 用户要求延后；A12 仍开放，不降级为已修复，不扩大同步能力 |
 | 延后 | N2-D2：账户与服务切换隔离 | P1 | A14；等待 N2-D1 恢复并验收 |
 | 插入 | N4-R：Web 短期重载缓存 | P1 | 用户反馈刷新慢；#41 已变基合并，独立审阅 P2 空结果缓存修复 #42 已变基合并、CI 通过；刷新可见时延中位数 1878.4→196.3 ms，三个样本均无目录/洞察重复请求；[报告](docs/performance/web-reload-cache-2026-11-26.md)，生产另验 |
@@ -208,6 +208,8 @@ N5：只有真实独立升级需求或维护者、插件协议和宿主稳定性
 - 双架构 Docker 使用临时卷和回环 fixture 测启动、重启、备份/恢复与 SQLite ABI；评估固定基础镜像摘要。没有真实平台时明确未验收，不因 CI 包装成功而宣称实机成功。下个版本需另行决定，不主动发布。
 
 2026-11-26：v0.9.0 18/18 公开资产实际下载（1,138,699,189 字节）复算 SHA-256 全匹配，17 项 SHA256SUMS、四份更新清单 8 项 SHA-512 及大小通过；公开 GHCR OCI index 与源作业摘要一致，amd64/arm64 revision 均为 baacb5d。正式 Web.zip 独立 Node 22/SQLite 启动、目录及历史 API 通过；Linux amd64.deb 提取后实际 packaged 0.9.0 在临时受信 HTTPS 夹具显示新闻、拒绝 HTTP 且配置不变，复用脚本通过。签名、实机安装/升级/回退、AppImage 集成与 Docker 实际运行仍开放。详见[报告](docs/performance/n1d-v0.9.0-release.md)。
+
+2026-11-29：同步 main 8f78f36、正式 v0.9.1/4a28eab。N1-D 新发现更新清单校验缺口：旧验证器接受 7 类构造异常，修复默认四清单、平台/架构与版本、fallback、重复/遗漏文件、DMG blockmap 校验。675/675 Vitest、33/33 Python 发布守卫、lint 与三端类型检查通过。v0.9.1 18/18 资产实际下载并复算摘要，17 项 SHA256SUMS、四清单 8 引用 SHA-512 和大小及新 verifier 复算清单逐字节通过；正式 Web 包与 Linux amd64 提取包临时可信 HTTPS 启动通过。实机安装/升级/签名、OCI 与 Docker 实际运行仍未验收。详见[验收报告](docs/performance/n1d-v0.9.1-release.md)。不发布新版本；SyncHub 依照既定延后决策保持隔离。
 
 #### N4-R（P1，用户反馈）：Web 短期重载缓存
 
