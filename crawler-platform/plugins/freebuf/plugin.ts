@@ -1,13 +1,13 @@
-import { readRssItems } from "../../sdk/rss";
 import { defineCrawlerPlugin } from "../../sdk/plugin";
 import { CrawlerPlatformError } from "../../core/errors";
 import { createLegacyUrlHashId } from "../../sdk/legacy-id";
+import { FREEBUF_RSS_URL, parseFreebufFeed, FREEBUF_FEED_ACCEPT } from "../../sdk/freebuf-source";
 
 const manifest = {
     manifestVersion: 1,
     id: "org.latestnews.freebuf",
     name: "Freebuf",
-    version: "0.1.0",
+    version: "0.1.1",
     apiVersion: "^1.0.0",
     runtime: "trusted-js",
     entry: "plugin.mjs",
@@ -34,8 +34,10 @@ export const freebufPlugin = defineCrawlerPlugin(manifest, {
             throw new CrawlerPlatformError("SOURCE_NOT_FOUND", `Unknown Freebuf source ${request.sourceId}.`);
         }
 
-        const items = await readRssItems(context, "https://www.freebuf.com/rss");
-        if (items.length === 0) throw new CrawlerPlatformError("HTTP_FAILED", "Cannot fetch Freebuf RSS data.");
+        const response = await context.http.request({ url: FREEBUF_RSS_URL, headers: { accept: FREEBUF_FEED_ACCEPT } });
+        if (response.status < 200 || response.status >= 300)
+            throw new CrawlerPlatformError("HTTP_FAILED", "HTTP " + response.status);
+        const items = parseFreebufFeed(response.body);
 
         return Promise.all(
             items.map(async (item) => ({

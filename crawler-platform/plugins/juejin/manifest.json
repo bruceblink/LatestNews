@@ -2,13 +2,29 @@
   "manifestVersion": 1,
   "id": "org.latestnews.juejin",
   "name": "稀土掘金",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "apiVersion": "^1.0.0",
   "runtime": "trusted-js",
   "entry": "plugin.ts",
-  "targets": ["node", "electron"],
+  "targets": [
+    "node",
+    "electron"
+  ],
   "permissions": {
-    "network": [{ "origin": "https://api.juejin.cn", "methods": ["GET"] }]
+    "network": [
+      {
+        "origin": "https://api.juejin.cn",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "origin": "https://juejin.cn",
+        "methods": [
+          "GET"
+        ]
+      }
+    ]
   },
   "limits": {
     "maxExecutionMs": 15000,

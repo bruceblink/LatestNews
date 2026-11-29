@@ -11,11 +11,13 @@ import { defineCrawlerPlugin } from "../crawler-platform/sdk/plugin";
 import { CrawlerPlatformError } from "../crawler-platform/core/errors";
 import { normalizeCrawlerItems } from "../crawler-platform/core/output";
 import { pcbetaPlugin } from "../crawler-platform/plugins/pcbeta/plugin";
+import { juejinPlugin } from "../crawler-platform/plugins/juejin/plugin";
 import { CrawlerPluginRegistry } from "../crawler-platform/core/registry";
 import { createLegacyUrlHashId } from "../crawler-platform/sdk/legacy-id";
 import { createNodeCrawlerHost } from "../crawler-platform/host/node-host";
 import { createReplayHttp } from "../crawler-platform/testing/replay-http";
 import { rssExamplePlugin } from "../crawler-platform/examples/rss/plugin";
+import { freebufPlugin } from "../crawler-platform/plugins/freebuf/plugin";
 import { htmlExamplePlugin } from "../crawler-platform/examples/html/plugin";
 import { jsonExamplePlugin } from "../crawler-platform/examples/json/plugin";
 import { parseCrawlerPluginManifest } from "../crawler-platform/sdk/manifest";
@@ -167,6 +169,14 @@ describe("crawler plugin SDK and core", () => {
             { directory: join(fixtureRoot, "html"), manifest: htmlExamplePlugin.manifest },
             { directory: join(fixtureRoot, "rss"), manifest: rssExamplePlugin.manifest },
             { directory: join(fixtureRoot, "performance"), manifest: performanceExamplePlugin.manifest },
+            {
+                directory: join(process.cwd(), "crawler-platform", "plugins", "freebuf"),
+                manifest: freebufPlugin.manifest,
+            },
+            {
+                directory: join(process.cwd(), "crawler-platform", "plugins", "juejin"),
+                manifest: juejinPlugin.manifest,
+            },
             {
                 directory: join(process.cwd(), "crawler-platform", "plugins", "hackernews"),
                 manifest: hackernewsPlugin.manifest,

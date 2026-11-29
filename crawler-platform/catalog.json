@@ -9,12 +9,12 @@
     {
       "id": "org.latestnews.freebuf",
       "name": "Freebuf",
-      "versions": [{ "version": "0.1.0", "sourcePath": "plugins/freebuf" }]
+      "versions": [{ "version": "0.1.1", "sourcePath": "plugins/freebuf" }]
     },
     {
       "id": "org.latestnews.juejin",
       "name": "稀土掘金",
-      "versions": [{ "version": "0.1.0", "sourcePath": "plugins/juejin" }]
+      "versions": [{ "version": "0.1.1", "sourcePath": "plugins/juejin" }]
     },
     {
       "id": "org.latestnews.hackernews",

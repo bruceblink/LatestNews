@@ -46,13 +46,22 @@ export function parseRssItems(xml: string): CrawlerRssItem[] {
     );
     return entries
         .map((entry) => {
-            const rawLink = first(entry.link);
+            const links = asArray(entry.link);
+            // Atom may put its self/enclosure link before the article link.
+            // Select an alternate link (the Atom default when rel is omitted).
+            const rawLink = links.find((link) => {
+                const rel = asRecord(link)?.rel;
+                return rel === undefined || rel === "alternate";
+            });
             const linkRecord = asRecord(rawLink);
             const url = typeof linkRecord?.href === "string" ? linkRecord.href : getText(rawLink);
             const title = getText(entry.title);
             const guid = getOptionalText(entry.guid) ?? getOptionalText(entry.id);
             const publishedAt =
-                getOptionalText(entry.updated) ?? getOptionalText(entry.pubDate) ?? getOptionalText(entry.created);
+                getOptionalText(entry.published) ??
+                getOptionalText(entry.pubDate) ??
+                getOptionalText(entry.created) ??
+                getOptionalText(entry.updated);
             return {
                 ...(guid ? { guid } : {}),
                 title,
