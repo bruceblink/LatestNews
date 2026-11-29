@@ -1,0 +1,161 @@
+{
+  "baseCommit": "530f39428ea95b2506d8eae173aa988e4c2f793b",
+  "before": {
+    "observedAt": "2026-11-29T00:41:56.702816+00:00",
+    "commit": "530f39428ea95b2506d8eae173aa988e4c2f793b",
+    "results": [
+      {
+        "source": "freebuf",
+        "http": 405,
+        "status": null,
+        "items": 0,
+        "datedItems": 0,
+        "durationMs": 1071.0
+      },
+      {
+        "source": "juejin",
+        "http": 200,
+        "status": "success",
+        "items": 30,
+        "datedItems": 0,
+        "durationMs": 1897.6
+      },
+      {
+        "source": "hackernews",
+        "http": 200,
+        "status": "success",
+        "items": 30,
+        "datedItems": 0,
+        "durationMs": 300.5
+      },
+      {
+        "source": "ithome",
+        "http": 200,
+        "status": "success",
+        "items": 30,
+        "datedItems": 30,
+        "durationMs": 1715.4
+      }
+    ],
+    "health": {
+      "app": {
+        "status": "ok",
+        "name": "latestnews",
+        "version": "0.9.1"
+      },
+      "cache": {
+        "status": "ok"
+      },
+      "sources": {
+        "status": "degraded",
+        "total": 60,
+        "healthy": 3,
+        "failing": 1,
+        "idle": 56,
+        "cacheDegraded": 0,
+        "updatedAt": 1795912916700,
+        "sampleScope": "instance"
+      },
+      "articleIndex": {
+        "status": "ok",
+        "fts": "ok",
+        "ftsAudit": {
+          "status": "verified",
+          "auditedAt": 1795912911764
+        },
+        "pendingIngest": 0,
+        "pendingFts": 0,
+        "eventRegistry": "ok",
+        "untrackedCache": 0
+      }
+    },
+    "scope": "single round, local isolated Node with real public upstream; no production API"
+  },
+  "after": {
+    "observedAt": "2026-11-29T00:46:05.164405+00:00",
+    "commit": "530f39428ea95b2506d8eae173aa988e4c2f793b",
+    "results": [
+      {
+        "source": "hackernews",
+        "http": 200,
+        "status": "success",
+        "items": 30,
+        "datedItems": 30,
+        "durationMs": 425.8
+      }
+    ],
+    "health": {
+      "app": {
+        "status": "ok",
+        "name": "latestnews",
+        "version": "0.9.1"
+      },
+      "cache": {
+        "status": "ok"
+      },
+      "sources": {
+        "status": "ok",
+        "total": 60,
+        "healthy": 1,
+        "failing": 0,
+        "idle": 59,
+        "cacheDegraded": 0,
+        "updatedAt": 1795913165162,
+        "sampleScope": "instance"
+      },
+      "articleIndex": {
+        "status": "ok",
+        "fts": "ok",
+        "ftsAudit": {
+          "status": "verified",
+          "auditedAt": 1795913164785
+        },
+        "pendingIngest": 0,
+        "pendingFts": 0,
+        "eventRegistry": "ok",
+        "untrackedCache": 0
+      }
+    },
+    "scope": "single round, local isolated Node with real public upstream; no production API"
+  },
+  "afterWorkingTreeDirty": true,
+  "upstreamChecks": {
+    "hnJson": {
+      "http": 200,
+      "hits": 30,
+      "unixTimeCount": 30,
+      "isoTimeCount": 30
+    },
+    "hnHtml": {
+      "http": 200,
+      "rows": 30,
+      "officialItemUtcMatches": [
+        {
+          "id": "50682659",
+          "time": "2026-11-28T22:12:15Z"
+        },
+        {
+          "id": "50681616",
+          "time": "2026-11-28T20:19:37Z"
+        }
+      ]
+    },
+    "freebuf": {
+      "http": 405
+    },
+    "juejin": {
+      "http": 200,
+      "firstThreeCtime": [
+        0,
+        0,
+        0
+      ],
+      "firstThreeMtime": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "scope": "Single-round upstream diagnostics and one repaired HN cold read; not a production quality window"
+}

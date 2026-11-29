@@ -15,7 +15,7 @@ export interface SourceQualityWatchlistEntry {
 export const sourceQualityWatchlist = [
     { id: "freebuf", kind: "rss", purpose: "RSS adapter" },
     { id: "juejin", kind: "json", purpose: "JSON adapter" },
-    { id: "hackernews", kind: "html", purpose: "HTML adapter" },
+    { id: "hackernews", kind: "json", purpose: "Default server JSON adapter; optional trusted HTML plugin" },
     { id: "github", kind: "html", purpose: "HTML trending source" },
     { id: "ithome", kind: "html", purpose: "Chinese technology source" },
     { id: "sspai", kind: "html", purpose: "Technology editorial source" },

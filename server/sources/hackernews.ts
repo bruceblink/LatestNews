@@ -1,6 +1,7 @@
 import type { NewsItem } from "@shared/types";
 
 import { myFetch as defaultFetch } from "../utils/fetch";
+import { articleTimestamp } from "../../shared/article-time";
 import { defineSource, generateUrlHashId } from "../utils/source";
 
 import type { myFetch } from "../utils/fetch";
@@ -11,6 +12,8 @@ interface HackerNewsFrontPageHit {
     objectID: string;
     title: string;
     points?: number;
+    created_at_i?: unknown;
+    created_at?: unknown;
 }
 
 /** Fetches the current front-page stories without depending on HN's HTML markup. */
@@ -28,10 +31,17 @@ export async function fetchHackerNewsItems(fetcher: typeof myFetch = defaultFetc
     return Promise.all(
         hits.map(async (hit) => {
             const url = `https://news.ycombinator.com/item?id=${hit.objectID}`;
+            // The discussion link identifies the HN submission, not the linked
+            // article's original publication. Preserve that submission time.
+            const timestamp =
+                (typeof hit.created_at_i === "number" && Number.isInteger(hit.created_at_i)
+                    ? articleTimestamp(hit.created_at_i)
+                    : null) ?? (typeof hit.created_at === "string" ? articleTimestamp(hit.created_at) : null);
             return {
                 id: await generateUrlHashId(url),
                 title: hit.title.trim(),
                 url,
+                ...(timestamp !== null ? { pubDate: timestamp } : {}),
                 ...(hit.points !== undefined ? { extra: { info: `${hit.points} points` } } : {}),
             };
         })

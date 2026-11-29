@@ -3,7 +3,9 @@
   "responses": {
     "https://news.ycombinator.com": {
       "status": 200,
-      "headers": { "content-type": "text/html" },
+      "headers": {
+        "content-type": "text/html"
+      },
       "bodyFile": "fixture.html"
     }
   },
@@ -14,12 +16,17 @@
         {
           "title": "Hacker News fixture headline",
           "url": "https://news.ycombinator.com/item?id=123",
-          "extra": { "info": "42 points" }
+          "extra": {
+            "info": "42 points"
+          },
+          "publishedAt": 1792278000000
         },
         {
           "title": "Second fixture headline",
           "url": "https://news.ycombinator.com/item?id=124",
-          "extra": { "info": "17 points" }
+          "extra": {
+            "info": "17 points"
+          }
         }
       ]
     }

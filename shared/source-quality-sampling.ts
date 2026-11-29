@@ -1,5 +1,7 @@
 import type { SourceResponseStatus } from "@shared/source-response-status";
 
+import { articleTimestamp } from "./article-time";
+
 import type { SourceQualityWatchlistEntry } from "./source-quality-watchlist";
 
 export const SOURCE_QUALITY_SAMPLE_TIMEOUT_MS = 20_000;
@@ -88,14 +90,14 @@ export async function sampleSourceQuality(
 
         const body = await readJson(response, maxResponseBytes);
         const parsed = parseSourceItemsResponse(body);
-        const newestPublishedAt = getNewestPublishedAt(parsed.items);
         const sampledAt = now();
+        const newestPublishedAt = getNewestPublishedAt(parsed.items, sampledAt);
         return createRecord(source, origin, startedAt, sampledAt, {
             httpStatus: response.status,
             status: parsed.status,
             itemCount: parsed.items.length,
             ...(newestPublishedAt !== undefined
-                ? { newestPublishedAt, freshnessMs: Math.max(0, sampledAt - newestPublishedAt) }
+                ? { newestPublishedAt, freshnessMs: sampledAt - newestPublishedAt }
                 : {}),
         });
     } catch (error) {
@@ -180,19 +182,12 @@ function parseSourceItemsResponse(value: unknown): ParsedSourceItemsResponse {
     return { status, items: value.data.items };
 }
 
-function getNewestPublishedAt(items: readonly unknown[]): number | undefined {
+function getNewestPublishedAt(items: readonly unknown[], sampledAt: number): number | undefined {
     const timestamps = items
         .filter(isRecord)
-        .map((item) => parsePublishedAt(item.pubDate))
-        .filter((value): value is number => value !== undefined);
+        .map((item) => articleTimestamp(item.pubDate))
+        .filter((value): value is number => value !== null && value <= sampledAt);
     return timestamps.length ? Math.max(...timestamps) : undefined;
-}
-
-function parsePublishedAt(value: unknown): number | undefined {
-    if (typeof value === "number" && Number.isFinite(value)) return value < 10_000_000_000 ? value * 1000 : value;
-    if (typeof value !== "string" || !value.trim()) return undefined;
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function isSourceResponseStatus(value: unknown): value is SourceResponseStatus {

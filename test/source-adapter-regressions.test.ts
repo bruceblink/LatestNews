@@ -64,6 +64,25 @@ describe("source adapter regressions", () => {
         expect(items[0].id).toBeTruthy();
     });
 
+    it("preserves authoritative HN submission timestamps without inventing missing times", async () => {
+        const fetcher = vi.fn().mockResolvedValue({
+            hits: [
+                { objectID: "1001", title: "Unix time", created_at_i: 1795900000 },
+                { objectID: "1002", title: "ISO fallback", created_at: "2026-11-28T20:19:37Z" },
+                { objectID: "1003", title: "Missing", created_at_i: 0 },
+                { objectID: "1004", title: "Ambiguous", created_at: "2026-11-28T20:19:37" },
+            ],
+        }) as unknown as SourceFetcher;
+        const items = await fetchHackerNewsItems(fetcher);
+        expect(items.map((item) => item.pubDate)).toEqual([
+            1795900000000,
+            Date.parse("2026-11-28T20:19:37Z"),
+            undefined,
+            undefined,
+        ]);
+        expect(items[0].url).toBe("https://news.ycombinator.com/item?id=1001");
+    });
+
     it("rejects malformed or empty Hacker News front-page responses", async () => {
         const malformedFetcher = vi.fn().mockResolvedValue({ results: [] }) as unknown as SourceFetcher;
         const emptyFetcher = vi
