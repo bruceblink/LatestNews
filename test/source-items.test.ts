@@ -31,11 +31,13 @@ describe("source items helpers", () => {
     it("parses numeric and ISO since values", () => {
         expect(parseSourceItemsSince(NOW)).toBe(NOW);
         expect(parseSourceItemsSince(String(NOW))).toBe(NOW);
+        expect(parseSourceItemsSince(Math.floor(NOW / 1000))).toBe(NOW);
         expect(parseSourceItemsSince("2026-07-05T08:00:00.000Z")).toBe(NOW);
+        expect(parseSourceItemsSince("2026-07-05T08:00:00")).toBeUndefined();
         expect(parseSourceItemsSince("bad")).toBeUndefined();
     });
 
-    it("filters by since and limit while keeping undated items", () => {
+    it("filters by since and limit while excluding undated items", () => {
         const items = [
             createItem("old", NOW - 10_000),
             createItem("new", NOW),
@@ -43,7 +45,7 @@ describe("source items helpers", () => {
             createItem("latest", NOW + 10_000),
         ];
 
-        expect(filterSourceItems(items, { since: NOW, limit: 2 }).map((item) => item.id)).toEqual(["new", "undated"]);
+        expect(filterSourceItems(items, { since: NOW, limit: 2 }).map((item) => item.id)).toEqual(["new", "latest"]);
     });
 
     it("normalizes clear cache requests", () => {

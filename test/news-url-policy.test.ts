@@ -59,6 +59,28 @@ describe("article URL policy", () => {
         expect(result.items).toHaveLength(1);
         expect(result.items[0].mobileUrl).toBeUndefined();
     });
+    it("bounds normalized item fields and removes unsupported payload fields", () => {
+        const result = normalizeNewsItemsWithQuality([
+            {
+                title: "Valid item",
+                url: "https://example.test/a",
+                extra: { hover: "x".repeat(9000) },
+                unknown: "should be removed",
+            },
+        ]);
+        expect(result.items).toHaveLength(0);
+
+        const compact = normalizeNewsItemsWithQuality([
+            {
+                title: "Valid item",
+                url: "https://example.test/b",
+                extra: { hover: "short" },
+                unknown: "should be removed",
+            },
+        ]);
+        expect(compact.items[0]).not.toHaveProperty("unknown");
+        expect(JSON.stringify(compact.items[0])).not.toContain("should be removed");
+    });
     it("uses the same URL boundary for trusted plugin output without loosening primary validation", () => {
         const options = { sourceKey: "org.latestnews.example-json/latest" as const };
         expect(() => normalizeCrawlerItems([{ title: "Unsafe", url: "https:///example.test/a" }], options)).toThrow();

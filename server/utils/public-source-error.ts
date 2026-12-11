@@ -9,7 +9,11 @@ import { logger } from "./logger";
 const routeMessages = new Map([
     ["Invalid source id", 400],
     ["Invalid source items query", 400],
+    ["Invalid source items since value", 400],
+    ["Invalid source items limit", 400],
     ["Invalid source batch payload", 400],
+    ["Invalid source batch since value", 400],
+    ["Invalid source batch limit", 400],
     ["Invalid insights payload", 400],
     ["At least one source selector is required", 400],
     ["Too many sources selected", 400],

@@ -1,3 +1,5 @@
+import { articleTimestamp } from "./article-time";
+
 import type { NewsItem } from "./types";
 
 export interface SourceItemsFilterOptions {
@@ -11,20 +13,17 @@ export function isSourceItemsClearCacheRequest(value: string | boolean | undefin
 
 export function filterSourceItems(items: NewsItem[], { since, limit }: SourceItemsFilterOptions = {}) {
     const filtered = since
-        ? items.filter((item) => getItemTime(item) === undefined || getItemTime(item)! >= since)
+        ? items.filter((item) => {
+              const itemTime = getItemTime(item);
+              return itemTime !== undefined && itemTime >= since;
+          })
         : items;
     return typeof limit === "number" ? filtered.slice(0, limit) : filtered;
 }
 
 export function parseSourceItemsSince(value: string | number | undefined): number | undefined {
-    if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : undefined;
-    if (!value) return undefined;
-
-    const numericValue = Number(value);
-    if (Number.isFinite(numericValue) && numericValue > 0) return numericValue;
-
-    const parsed = Date.parse(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
+    const parsed = articleTimestamp(value);
+    return parsed === null ? undefined : parsed;
 }
 
 export function normalizeSourceItemsLimit(value: string | number | undefined, max = 100): number | undefined {

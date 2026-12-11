@@ -130,14 +130,14 @@ describe("desktop local crawler routing", () => {
 
     it("applies source-items filters to local fallback results", async () => {
         const source = createSource("hackernews", "Local headline", "local-1", [
-            { id: "new", title: "New item", url: "https://local.example.test/new", pubDate: 300 },
-            { id: "old", title: "Old item", url: "https://local.example.test/old", pubDate: 100 },
+            { id: "new", title: "New item", url: "https://local.example.test/new", pubDate: 300_000_000_000 },
+            { id: "old", title: "Old item", url: "https://local.example.test/old", pubDate: 100_000_000_000 },
         ]);
         const bridge = createDesktopBridge(["hackernews"], { hackernews: source });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
         mockMyFetch.mockRejectedValue(Object.assign(new Error("unavailable"), { status: 503 }));
 
-        const response = await fetchSourceItemsV1("hackernews", { since: 200, limit: 1 });
+        const response = await fetchSourceItemsV1("hackernews", { since: 200_000_000_000, limit: 1 });
 
         expect(response.data.items).toEqual([source.items[0]]);
         expect(response.meta).toMatchObject({
@@ -145,7 +145,7 @@ describe("desktop local crawler routing", () => {
             status: "success",
             itemCount: 1,
             unfilteredItemCount: 2,
-            since: 200,
+            since: 200_000_000_000,
             limit: 1,
         });
     });

@@ -7,23 +7,26 @@ import { logger } from "#/utils/logger";
 import { getCacheTable } from "#/database/cache";
 import dataSources from "@shared/data-sources.ts";
 import { describeSourceError } from "@shared/source-error";
-import { readBody, createError, defineEventHandler } from "h3";
 import { publicSourceHttpError } from "#/utils/public-source-error";
 import { resolveNewsInsights } from "#/utils/resolve-news-insights";
 import { hasSourceGetter, fetchSourceItems } from "#/utils/source-fetch";
 import { provisionalTopicEvent } from "#/database/article-event-governance";
+import { readBody, createError, assertBodySize, defineEventHandler } from "h3";
 
 const insightLimitSchema = z.number().int().min(1).max(100).optional();
+const MAX_INSIGHTS_BODY_BYTES = 512 * 1024;
+const sourceIdSchema = z.string().max(128);
+const userUrlSchema = z.string().max(4096);
 const newsInsightsSchema = z.object({
-    sources: z.array(z.string()).max(100),
+    sources: z.array(sourceIdSchema).max(100),
     hotLimit: insightLimitSchema,
     topicLimit: insightLimitSchema,
     wordLimit: insightLimitSchema,
     trendLimit: insightLimitSchema,
     trendWindow: z.enum(["24h", "7d"]).optional(),
     minTopicItems: z.number().int().min(1).max(20).optional(),
-    readUrls: z.array(z.string()).max(500).optional(),
-    hiddenUrls: z.array(z.string()).max(500).optional(),
+    readUrls: z.array(userUrlSchema).max(500).optional(),
+    hiddenUrls: z.array(userUrlSchema).max(500).optional(),
 });
 
 export default defineEventHandler(async (event): Promise<NewsInsightsResponse> => {
@@ -35,6 +38,8 @@ export default defineEventHandler(async (event): Promise<NewsInsightsResponse> =
 });
 
 async function readInsights(event: H3Event): Promise<NewsInsightsResponse> {
+    // 限制公开洞察接口的请求体，避免大量 URL 进入聚类和缓存流程。
+    assertBodySize(event, MAX_INSIGHTS_BODY_BYTES);
     const parsedBody = newsInsightsSchema.safeParse(await readBody(event));
     if (!parsedBody.success) {
         throw createError({

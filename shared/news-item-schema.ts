@@ -8,33 +8,44 @@ import type { NewsItem, SourceID } from "./types";
 const DEFAULT_LIMIT = 30;
 const TRACKING_QUERY_PATTERN = /^(utm_|spm$|from$|ref$|source$|share$|fbclid$|gclid$|igshid$|yclid$)/i;
 
-const dateValueSchema = z.union([z.number(), z.string()]);
+const MAX_NEWS_TITLE_LENGTH = 500;
+const MAX_NEWS_TEXT_LENGTH = 8192;
+const MAX_NEWS_URL_LENGTH = 4096;
+const MAX_NEWS_ID_LENGTH = 160;
+const MAX_NEWS_DATE_LENGTH = 128;
+const dateValueSchema = z.union([z.number().finite(), z.string().trim().min(1).max(MAX_NEWS_DATE_LENGTH)]);
 const iconSchema = z.union([
     z.literal(false),
-    z.string(),
-    z.object({
-        url: z.string(),
-        scale: z.number(),
-    }),
+    z.string().trim().min(1).max(MAX_NEWS_URL_LENGTH),
+    z
+        .object({
+            url: z.string().trim().min(1).max(MAX_NEWS_URL_LENGTH),
+            scale: z.number().finite().min(0).max(10),
+        })
+        .strip(),
 ]);
 const newsItemSchema = z
     .object({
-        id: z.union([z.string(), z.number()]).optional().nullable(),
-        title: z.string(),
-        url: z.string(),
-        mobileUrl: z.string().optional().nullable(),
+        id: z
+            .union([z.string().trim().max(MAX_NEWS_ID_LENGTH), z.number().finite()])
+            .optional()
+            .nullable(),
+        title: z.string().trim().min(1).max(MAX_NEWS_TITLE_LENGTH),
+        url: z.string().max(MAX_NEWS_URL_LENGTH),
+        mobileUrl: z.string().max(MAX_NEWS_URL_LENGTH).optional().nullable(),
         pubDate: dateValueSchema.optional().nullable(),
         extra: z
             .object({
-                hover: z.string().optional(),
+                hover: z.string().max(MAX_NEWS_TEXT_LENGTH).optional(),
                 date: dateValueSchema.optional(),
-                info: z.union([z.literal(false), z.string()]).optional(),
-                diff: z.number().optional(),
+                info: z.union([z.literal(false), z.string().max(1024)]).optional(),
+                diff: z.number().finite().optional(),
                 icon: iconSchema.optional(),
             })
+            .strip()
             .optional(),
     })
-    .passthrough();
+    .strip();
 
 export interface NormalizeNewsItemsOptions {
     sourceId?: SourceID;

@@ -67,6 +67,22 @@ describe("insights API", () => {
         });
     });
 
+    it("rejects oversized insight URL values and request bodies", async () => {
+        const oversizedUrl = await app.request("/api/v1/insights", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ sources: ["hackernews"], readUrls: ["https://example.test/" + "x".repeat(4096)] }),
+        });
+        expect(oversizedUrl.status).toBe(400);
+
+        const oversizedBody = await app.request("/api/v1/insights", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ sources: ["hackernews"], ignored: "x".repeat(600_000) }),
+        });
+        expect(oversizedBody.status).toBe(413);
+    });
+
     it("keeps display grouping read-only and resolves only approved historical memberships", async () => {
         const cache = await getCacheTable();
         const now = Date.now();

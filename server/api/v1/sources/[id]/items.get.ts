@@ -71,7 +71,13 @@ async function getSourceItemsResponse(
         event
     );
     const since = parseSourceItemsSince(query.since);
+    if (query.since !== undefined && since === undefined) {
+        throw createError({ statusCode: 400, message: "Invalid source items since value" });
+    }
     const limit = normalizeSourceItemsLimit(query.limit);
+    if (query.limit !== undefined && limit === undefined) {
+        throw createError({ statusCode: 400, message: "Invalid source items limit" });
+    }
     const items = filterSourceItems(response.items, { since, limit });
 
     return {
