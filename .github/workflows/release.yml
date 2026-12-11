@@ -112,7 +112,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.23.4
+          node-version: 24.24.0
           cache: pnpm
 
       - name: Check tag and package version
@@ -184,7 +184,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.23.4
+          node-version: 24.24.0
           architecture: ${{ matrix.arch }}
           cache: pnpm
 
@@ -237,7 +237,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.23.4
+          node-version: 24.24.0
           cache: pnpm
 
       - name: Install dependencies
@@ -253,7 +253,7 @@ jobs:
           cp LICENSE LICENSE.md release-web/
           mkdir -p release-web/LICENSES
           cp LICENSES/*.txt release-web/LICENSES/
-          printf 'LatestNews %s Web deployment package\n\nSource code: https://github.com/bruceblink/LatestNews/tree/%s\nBuild and deployment: https://github.com/bruceblink/LatestNews/blob/%s/docs/deployment.md\n\nRun with Node.js 22 or newer:\n  node output/server/index.mjs\n\nLicense: LICENSE.md and LICENSES/\n' "${RELEASE_TAG#v}" "${RELEASE_TAG}" "${RELEASE_TAG}" > release-web/README.txt
+          printf 'LatestNews %s Web deployment package\n\nSource code: https://github.com/bruceblink/LatestNews/tree/%s\nBuild and deployment: https://github.com/bruceblink/LatestNews/blob/%s/docs/deployment.md\n\nRun with Node.js 24.24.0 or newer:\n  node output/server/index.mjs\n\nLicense: LICENSE.md and LICENSES/\n' "${RELEASE_TAG#v}" "${RELEASE_TAG}" "${RELEASE_TAG}" > release-web/README.txt
           node scripts/verify-license-bundle.mjs release-web
           cd release-web
           zip -r "../LatestNews-${RELEASE_TAG#v}-Web.zip" .
@@ -408,7 +408,7 @@ jobs:
       - name: Set up Node.js for update metadata
         uses: actions/setup-node@v4
         with:
-          node-version: 22.23.4
+          node-version: 24.24.0
           cache: pnpm
 
       - name: Install metadata dependencies

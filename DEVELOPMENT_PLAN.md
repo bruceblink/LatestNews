@@ -11,7 +11,7 @@ LatestNews 的主线是来源发现、关注、阅读、保存和回看。Web/PW
 | 范围 | 开发/验收状态 | 剩余条件 |
 | --- | --- | --- |
 | 发布 | [v0.9.1](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.1) 已发布；远端标签指向 `4a28eab` | v0.9.1 的 18 项实际资产、更新清单、Web/Linux amd64 提取包验证通过；实机安装、升级、签名和 Docker 运行另验；不移动已有不可变标签 |
-| 开发 | main `8ba5588`，版本字段 0.9.1；Node 22.23.4 / pnpm 12.21.0，React 18.3.1 | 当前主线已包含洞察时间回退、Toast、表单控件声明和滚动条修复；下一代码切片需新的授权或外部验收条件 |
+| 开发 | main `8ba5588`，版本字段 0.9.1；Node 24.24.0 / pnpm 12.21.0，React 18.3.1 | 当前主线已包含洞察时间回退、Toast、表单控件声明和滚动条修复；下一代码切片需新的授权或外部验收条件 |
 | 回归 | 当前主线 665 项 Vitest、lint、Node/Web/Electron typecheck、Node/Pages 构建通过；Cloudflare Pages 部署 `2bdbb5b1-e459-4f68-81ad-8b6acfd28f5b` 的 build/deploy 均成功 | 目标 D1、真实上游、实机和生产采集质量仍分别验收；当前未把这些本地结果当作生产通过 |
 | N3/N5 采集 | N3-E 输入安全、本地可信插件/来源/宿主、SourceEngine/FetchScheduler 已实现；4/6/8 全 API 与回环重复性通过；默认并发 8；A15 固定清单响应边界已加固 | A09 本地验收通过；A13、真实 Docker、目标 Pages、真实上游与七天来源质量观察仍待验收 |
 | N4 数据与事件 | A01–A05 本地回归已通过；持久 journal、原子 FTS 恢复、人工事件审批/别名已实现；#33 100,010 键三轮 7.208→4.222 s | A10/A11、持续写入、目标 D1 及旧库迁移；自动事件归属保持禁用 |
