@@ -25,10 +25,11 @@ import type { DesktopCollectionMode } from "../../shared/desktop-collection-mode
 
 const { mockMyFetch } = vi.hoisted(() => ({ mockMyFetch: vi.fn() }));
 
-vi.mock("~/utils", () => ({ myFetch: mockMyFetch }));
+vi.mock("~/utils", () => ({ myFetch: mockMyFetch, fetchSourceJson: mockMyFetch }));
 
 const remoteSource = createSource("hackernews", "Remote headline", "remote-1");
 const localSource = createSource("pcbeta-windows11", "Local headline", "local-1");
+const localHackerNewsSource = createSource("hackernews", "Local headline", "local-1");
 const dynamicSourceId = createDynamicSourceId("org.latestnews.desktop-test", "latest");
 const configuredSourceId = createDynamicSourceId("config", "rss-feed");
 
@@ -42,7 +43,7 @@ describe("desktop local crawler routing", () => {
     it("does not substitute local collector data for history", async () => {
         const bridge = createDesktopBridge(
             ["hackernews"],
-            { hackernews: localSource },
+            { hackernews: localHackerNewsSource },
             "https://news.example.com",
             [],
             createHealthSummary(),
@@ -58,7 +59,7 @@ describe("desktop local crawler routing", () => {
     });
 
     it("keeps history authorization errors and rejects candidate event navigation", async () => {
-        const bridge = createDesktopBridge(["hackernews"], { hackernews: localSource });
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
         const error = Object.assign(new Error("forbidden"), { status: 403 });
         mockMyFetch.mockRejectedValue(error);
@@ -69,9 +70,9 @@ describe("desktop local crawler routing", () => {
     });
 
     it("uses the remote API before an enabled local source", async () => {
-        const bridge = createDesktopBridge(["hackernews"], { hackernews: localSource });
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
-        mockMyFetch.mockResolvedValue({ data: remoteSource });
+        mockMyFetch.mockResolvedValue(createItemsEnvelope(remoteSource));
 
         const headers = { Authorization: "Bearer test-token" };
         await expect(fetchSource({ id: "hackernews", latest: true }, headers)).resolves.toEqual(remoteSource);
@@ -84,16 +85,16 @@ describe("desktop local crawler routing", () => {
     });
 
     it("falls back to an enabled local source after a retryable remote failure", async () => {
-        const bridge = createDesktopBridge(["hackernews"], { hackernews: localSource });
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
         mockMyFetch.mockRejectedValue(Object.assign(new Error("bad gateway"), { status: 502 }));
 
-        await expect(fetchSource({ id: "hackernews" })).resolves.toEqual(localSource);
+        await expect(fetchSource({ id: "hackernews" })).resolves.toEqual(localHackerNewsSource);
         expect(bridge.fetchCrawlerSource).toHaveBeenCalledWith("hackernews");
     });
 
     it("does not fall back when the remote API rejects authorization", async () => {
-        const bridge = createDesktopBridge(["hackernews"], { hackernews: localSource });
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
         const error = Object.assign(new Error("unauthorized"), { status: 401 });
         mockMyFetch.mockRejectedValue(error);
@@ -103,19 +104,19 @@ describe("desktop local crawler routing", () => {
     });
 
     it("keeps a successful empty remote result", async () => {
-        const bridge = createDesktopBridge(["hackernews"], { hackernews: localSource });
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
-        mockMyFetch.mockResolvedValue({ data: { ...remoteSource, status: "empty", items: [] } });
+        mockMyFetch.mockResolvedValue(createItemsEnvelope({ ...remoteSource, status: "empty", items: [] }));
 
         await expect(fetchSource({ id: "hackernews" })).resolves.toMatchObject({ status: "empty", items: [] });
         expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
     });
 
     it("uses local sources without calling the remote API when no URL is configured", async () => {
-        const bridge = createDesktopBridge(["hackernews"], { hackernews: localSource }, "");
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource }, "");
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
 
-        await expect(fetchSource({ id: "hackernews" })).resolves.toEqual(localSource);
+        await expect(fetchSource({ id: "hackernews" })).resolves.toEqual(localHackerNewsSource);
         expect(mockMyFetch).not.toHaveBeenCalled();
         expect(bridge.fetchCrawlerSource).toHaveBeenCalledWith("hackernews");
     });
@@ -153,23 +154,13 @@ describe("desktop local crawler routing", () => {
     it("merges remote and local source responses when the remote omits a local source", async () => {
         const bridge = createDesktopBridge(["pcbeta-windows11"], { "pcbeta-windows11": localSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
-        mockMyFetch.mockResolvedValue({
-            data: [remoteSource],
-            meta: {
-                generatedAt: 10,
-                requestedSourceCount: 1,
-                resolvedSourceCount: 1,
-                partial: false,
-                omittedSourceIds: [],
-            },
-            errors: [],
-        });
+        mockMyFetch.mockResolvedValue(createBatchEnvelope([remoteSource], ["pcbeta-windows11"]));
 
         const response = await fetchSourceBatchV1({ sources: ["hackernews", "pcbeta-windows11"] });
 
         expect(response).toMatchObject({
             data: [remoteSource, localSource],
-            meta: { requestedSourceCount: 2, resolvedSourceCount: 2, partial: false, omittedSourceIds: [] },
+            meta: { requestedSourceCount: 2, resolvedSourceCount: 2, partial: true, omittedSourceIds: [] },
         });
         expect(mockMyFetch).toHaveBeenCalledWith(sourceApi.sourceBatchV1, {
             method: "POST",
@@ -180,17 +171,7 @@ describe("desktop local crawler routing", () => {
     it("applies normal feed filters after merging remote and local sources", async () => {
         const bridge = createDesktopBridge(["pcbeta-windows11"], { "pcbeta-windows11": localSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
-        mockMyFetch.mockResolvedValue({
-            data: [remoteSource],
-            meta: {
-                generatedAt: 10,
-                requestedSourceCount: 1,
-                resolvedSourceCount: 1,
-                partial: false,
-                omittedSourceIds: [],
-            },
-            errors: [],
-        });
+        mockMyFetch.mockResolvedValue(createBatchEnvelope([remoteSource], ["pcbeta-windows11"]));
 
         const response = await fetchSourceBatchV1({ sources: ["hackernews", "pcbeta-windows11"], limit: 1 });
 
@@ -213,17 +194,7 @@ describe("desktop local crawler routing", () => {
         const dynamicSource = createSource(dynamicSourceId, "Local dynamic headline", "dynamic-1");
         const bridge = createDesktopBridge([dynamicSourceId], { [dynamicSourceId]: dynamicSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
-        mockMyFetch.mockResolvedValue({
-            data: [remoteSource],
-            meta: {
-                generatedAt: 10,
-                requestedSourceCount: 1,
-                resolvedSourceCount: 1,
-                partial: false,
-                omittedSourceIds: [dynamicSourceId],
-            },
-            errors: [],
-        });
+        mockMyFetch.mockResolvedValue(createBatchEnvelope([remoteSource], [dynamicSourceId]));
 
         const response = await fetchSourceBatchV1({ sources: ["hackernews", dynamicSourceId] });
 
@@ -248,6 +219,42 @@ describe("desktop local crawler routing", () => {
                 expect.objectContaining({ message: expect.stringContaining("local collection was used") }),
             ])
         );
+    });
+
+    it("rejects a malformed remote batch before exposing it to the Feed", async () => {
+        mockMyFetch.mockResolvedValue({ data: [], meta: {} });
+        await expect(fetchSourceBatchV1({ sources: ["hackernews"] })).rejects.toMatchObject({ status: 502 });
+    });
+
+    it("falls back to a validated local source when the remote response is malformed", async () => {
+        const bridge = createDesktopBridge(["pcbeta-windows11"], { "pcbeta-windows11": localSource });
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        mockMyFetch.mockResolvedValue({ data: "invalid" });
+        const result = await fetchSourceBatchV1({ sources: ["pcbeta-windows11"] });
+        expect(result.data).toEqual([localSource]);
+        expect(result.errors).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ message: expect.stringContaining("local collection was used") }),
+            ])
+        );
+    });
+
+    it("does not expose a malformed local bridge result", async () => {
+        const bridge = createDesktopBridge(
+            ["pcbeta-windows11"],
+            {
+                "pcbeta-windows11": {
+                    ...localSource,
+                    items: [{ id: "bad", title: "Bad", url: "javascript:alert(1)" }],
+                },
+            },
+            ""
+        );
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        const result = await fetchSourceBatchV1({ sources: ["pcbeta-windows11"] });
+        expect(result.data).toEqual([]);
+        expect(result.meta.partial).toBe(true);
+        expect(result.meta.omittedSourceIds).toEqual(["pcbeta-windows11"]);
     });
 
     it("does not use local sources when the remote batch rejects authorization", async () => {
@@ -399,7 +406,7 @@ describe("desktop local crawler routing", () => {
     });
 
     it("does not fall back to local health data for authorization failures", async () => {
-        const bridge = createDesktopBridge(["hackernews"], { hackernews: localSource });
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
         const error = Object.assign(new Error("unauthorized"), { status: 401 });
         mockMyFetch.mockRejectedValue(error);
@@ -465,7 +472,7 @@ describe("desktop local crawler routing", () => {
     it("keeps remote mode remote when a retryable request fails", async () => {
         const bridge = createDesktopBridge(
             ["hackernews"],
-            { hackernews: localSource },
+            { hackernews: localHackerNewsSource },
             "https://news.example.com",
             [],
             createHealthSummary(),
@@ -486,7 +493,7 @@ describe("desktop local crawler routing", () => {
     it("requires a remote URL when remote mode is selected", async () => {
         const bridge = createDesktopBridge(
             ["hackernews"],
-            { hackernews: localSource },
+            { hackernews: localHackerNewsSource },
             "",
             [],
             createHealthSummary(),
@@ -565,5 +572,38 @@ function createSource(id: SourceID, title: string, itemId: string, items?: Sourc
                 url: "https://" + id + ".example.test/" + itemId,
             },
         ],
+    };
+}
+
+function createItemsEnvelope(data: SourceResponse) {
+    return {
+        data,
+        meta: {
+            generatedAt: 10,
+            sourceId: data.id,
+            status: data.status,
+            itemCount: data.items.length,
+            unfilteredItemCount: data.items.length,
+        },
+        errors: [],
+    };
+}
+
+function createBatchEnvelope(data: SourceResponse[], omittedSourceIds: SourceID[] = []) {
+    const sourceIds = [...data.map((source) => source.id), ...omittedSourceIds];
+    const itemCount = data.reduce((sum, source) => sum + source.items.length, 0);
+    return {
+        data,
+        meta: {
+            generatedAt: 10,
+            requestedSourceCount: sourceIds.length,
+            resolvedSourceCount: data.length,
+            partial: omittedSourceIds.length > 0,
+            omittedSourceIds,
+            itemCount,
+            unfilteredItemCount: itemCount,
+            filters: { sourceIds, columns: [], types: [] },
+        },
+        errors: [],
     };
 }

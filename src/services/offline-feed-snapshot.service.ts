@@ -5,6 +5,7 @@ import type {
     OfflineFeedSnapshotPayload,
 } from "@shared/offline-feed-snapshot";
 
+import { sourceBatchResponseSchema } from "@shared/source-response-schema";
 import {
     createOfflineFeedSnapshot,
     selectOfflineFeedSnapshot,
@@ -40,10 +41,12 @@ export function saveOfflineFeedSnapshot(
 ): OfflineFeedSnapshot | undefined {
     const storage = getLocalStorage();
     if (!storage) return undefined;
+    const validated = sourceBatchResponseSchema.safeParse(response);
+    if (!validated.success) return undefined;
 
     const scope = getBrowserNewsCacheScope();
     const snapshot: StoredFeedSnapshot = {
-        ...createOfflineFeedSnapshot(payload, response),
+        ...createOfflineFeedSnapshot(payload, validated.data),
         ...(scope ? { apiScope: scope } : {}),
     };
     const store = readOfflineFeedSnapshotStore();

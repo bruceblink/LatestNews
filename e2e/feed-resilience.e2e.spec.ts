@@ -39,13 +39,13 @@ test("keeps history visible during a slow feed refresh and restores omitted sour
                 ],
                 meta: {
                     generatedAt: now,
-                    requestedSourceCount: 2,
+                    requestedSourceCount: partial ? 2 : 1,
                     resolvedSourceCount: 1,
                     partial,
                     omittedSourceIds: partial ? ["zhihu"] : [],
                     itemCount: partial ? 1 : call === 3 ? 0 : 1,
                     unfilteredItemCount: partial ? 1 : call === 3 ? 0 : 1,
-                    filters: { sourceIds: ["weibo", "zhihu"], columns: [], types: [] },
+                    filters: { sourceIds: partial ? ["weibo", "zhihu"] : ["zhihu"], columns: [], types: [] },
                 },
                 errors: partial ? [{ sourceId: "zhihu", message: "Collector timed out" }] : [],
             },
@@ -110,7 +110,7 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
                     omittedSourceIds: [],
                     itemCount: 1,
                     unfilteredItemCount: 1,
-                    filters: { sourceIds: payload.sources, columns: [], types: [], since: payload.since },
+                    filters: { sourceIds: ["zhihu"], columns: [], types: [], since: payload.since },
                 },
                 errors: [],
             },
@@ -130,4 +130,49 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
     await page.reload();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
     expect(batchCalls).toBe(2);
+});
+
+test("rejects malformed remote refresh and preserves the previous Feed and offline snapshot", async ({ page }) => {
+    const title = "Validated previous headline";
+    let batchCalls = 0;
+    await page.route("**/api/v1/sources", (route) => route.fulfill({ json: { data: { sources: [] } } }));
+    await page.route("**/api/v1/sources/batch", async (route) => {
+        const now = Date.now();
+        if (++batchCalls > 1) {
+            await route.fulfill({ json: { data: [{ id: "zhihu", status: "unknown", items: [] }], meta: {} } });
+            return;
+        }
+        await route.fulfill({
+            json: {
+                data: [
+                    {
+                        id: "zhihu",
+                        status: "success",
+                        updatedTime: now,
+                        items: [{ id: "valid", title, url: "https://example.test/valid" }],
+                    },
+                ],
+                meta: {
+                    generatedAt: now,
+                    requestedSourceCount: 1,
+                    resolvedSourceCount: 1,
+                    partial: false,
+                    omittedSourceIds: [],
+                    itemCount: 1,
+                    unfilteredItemCount: 1,
+                    filters: { sourceIds: ["zhihu"], columns: [], types: [] },
+                },
+                errors: [],
+            },
+        });
+    });
+    await page.goto("/feed?scope=hottest&since=all");
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    const storageKey = "latestnews:offline-feed-snapshots";
+    const before = await page.evaluate((key) => localStorage.getItem(key), storageKey);
+    expect(before).toContain(title);
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
 });

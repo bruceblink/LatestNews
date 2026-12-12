@@ -63,6 +63,26 @@ describe("news item normalization", () => {
         });
     });
 
+    it("does not read raw items beyond the normalization budget", () => {
+        const raw = Array.from({ length: 1001 }, (_, i) => ({
+            id: i,
+            title: "Valid",
+            url: "https://example.com/" + i,
+        }));
+        Object.defineProperty(raw, 1000, {
+            get() {
+                throw new Error("budget exceeded");
+            },
+        });
+        const result = normalizeNewsItemsWithQuality(raw);
+        expect(result.items).toHaveLength(30);
+        expect(result.quality).toMatchObject({
+            rawItemCount: 1001,
+            validItemCount: 1000,
+            truncatedItemCount: 1,
+        });
+    });
+
     it("reports invalid, duplicate, and publication counters without changing normalized output", () => {
         const result = normalizeNewsItemsWithQuality([
             { title: "Valid", url: "https://example.com/a", pubDate: "2026-07-05T08:00:00.000Z" },

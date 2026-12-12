@@ -114,6 +114,9 @@ export function recordSourceQuality(id: SourceID, quality: NewsItemsNormalizatio
     const counters = snapshot.quality;
     counters.firstSampleAt ??= sampledAt;
     counters.rawItemCount += quality.rawItemCount;
+    if (quality.truncatedItemCount) {
+        counters.truncatedItemCount = (counters.truncatedItemCount ?? 0) + quality.truncatedItemCount;
+    }
     counters.validItemCount += quality.validItemCount;
     counters.invalidItemCount += quality.invalidItemCount;
     counters.duplicateItemCount += quality.duplicateItemCount;

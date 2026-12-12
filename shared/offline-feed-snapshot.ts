@@ -1,3 +1,5 @@
+import { sourceBatchResponseSchema } from "./source-response-schema";
+
 import type { SourceID } from "./types";
 import type { SourceBatchResponse } from "./source-api";
 
@@ -76,7 +78,7 @@ export function getOfflineFeedSnapshotState(
         !Array.isArray(snapshot.sourceIds) ||
         snapshot.sourceIds.length === 0 ||
         !snapshot.response ||
-        !Array.isArray(snapshot.response.data)
+        !sourceBatchResponseSchema.safeParse(snapshot.response).success
     ) {
         return "invalid";
     }

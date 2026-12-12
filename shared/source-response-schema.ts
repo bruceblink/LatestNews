@@ -1,0 +1,131 @@
+import { z } from "zod";
+
+import { isKnownCode } from "./source-error";
+import { wireNewsItemSchema } from "./news-item-schema";
+import { sourceResponseStatuses } from "./source-response-status";
+
+import type { SourceID, SourceResponse } from "./types";
+import type { PublicSourceErrorCode } from "./source-error";
+import type { SourceBatchResponse, SourceItemsResponse } from "./source-api";
+
+// Reject oversized arrays before the element schema is evaluated.
+function boundedArray<T extends z.ZodType>(item: T, maximum: number) {
+    return z.preprocess((value) => (Array.isArray(value) && value.length <= maximum ? value : null), z.array(item));
+}
+
+const count = z.number().int().nonnegative();
+const sourceId = z
+    .string()
+    .trim()
+    .min(1)
+    .max(160)
+    .transform((value) => value as SourceID);
+const sourceIds = boundedArray(sourceId, 100);
+const date = z.union([z.number().finite(), z.string().trim().min(1).max(128)]);
+const status = z.enum(sourceResponseStatuses);
+const limit = z.number().int().min(1).max(100).optional();
+const since = z.number().finite().positive().optional();
+const sourceErrors = boundedArray(
+    z.object({
+        sourceId: z.string().max(160).optional(),
+        message: z.string().max(1024),
+        code: z.custom<PublicSourceErrorCode>(isKnownCode).optional(),
+    }),
+    512
+);
+
+export const sourceResponseSchema = z
+    .object({
+        id: sourceId,
+        name: z.string().max(500).optional(),
+        status,
+        updatedTime: date,
+        items: boundedArray(wireNewsItemSchema, 30),
+    })
+    .refine((source) => source.status !== "empty" || source.items.length === 0);
+
+export const sourceItemsResponseSchema = z
+    .object({
+        data: sourceResponseSchema,
+        meta: z.object({
+            generatedAt: z.number().finite(),
+            sourceId,
+            status,
+            itemCount: count,
+            unfilteredItemCount: count.max(30),
+            since,
+            limit,
+        }),
+        errors: sourceErrors,
+    })
+    .refine(
+        ({ data, meta }) =>
+            data.id === meta.sourceId &&
+            data.status === meta.status &&
+            data.items.length === meta.itemCount &&
+            meta.unfilteredItemCount >= meta.itemCount &&
+            (meta.limit === undefined || meta.itemCount <= meta.limit)
+    );
+
+export const sourceBatchResponseSchema = z
+    .object({
+        data: boundedArray(sourceResponseSchema, 100),
+        meta: z.object({
+            generatedAt: z.number().finite(),
+            requestedSourceCount: count.max(512),
+            resolvedSourceCount: count.max(100),
+            partial: z.boolean(),
+            omittedSourceIds: sourceIds,
+            itemCount: count,
+            unfilteredItemCount: count.max(3000),
+            filters: z.object({
+                sourceIds,
+                columns: boundedArray(z.string().max(160), 100),
+                types: boundedArray(z.string().max(160), 100),
+                since,
+                limit,
+            }),
+        }),
+        errors: sourceErrors,
+    })
+    .refine(({ data, meta, errors }) => {
+        const resolved = new Set(data.map((source) => source.id));
+        const omitted = new Set(meta.omittedSourceIds);
+        const selected = new Set(meta.filters.sourceIds);
+        return (
+            resolved.size === data.length &&
+            omitted.size === meta.omittedSourceIds.length &&
+            selected.size === meta.filters.sourceIds.length &&
+            [...resolved].every((id) => selected.has(id) && !omitted.has(id)) &&
+            [...omitted].every((id) => selected.has(id)) &&
+            selected.size === resolved.size + omitted.size &&
+            meta.resolvedSourceCount === resolved.size &&
+            meta.requestedSourceCount >= selected.size &&
+            meta.itemCount === data.reduce((total, source) => total + source.items.length, 0) &&
+            meta.unfilteredItemCount >= meta.itemCount &&
+            (meta.filters.limit === undefined || data.every((source) => source.items.length <= meta.filters.limit!)) &&
+            (meta.partial || (omitted.size === 0 && errors.length === 0 && meta.requestedSourceCount === resolved.size))
+        );
+    });
+
+function invalidResponse() {
+    return Object.assign(new Error("新闻来源响应格式无效。"), { status: 502 });
+}
+
+export function validateSourceResponse(value: unknown, expectedId?: SourceID): SourceResponse {
+    const parsed = sourceResponseSchema.safeParse(value);
+    if (!parsed.success || (expectedId !== undefined && parsed.data.id !== expectedId)) throw invalidResponse();
+    return parsed.data;
+}
+
+export function validateSourceItemsResponse(value: unknown, expectedId: SourceID): SourceItemsResponse {
+    const parsed = sourceItemsResponseSchema.safeParse(value);
+    if (!parsed.success || parsed.data.data.id !== expectedId) throw invalidResponse();
+    return parsed.data;
+}
+
+export function validateSourceBatchResponse(value: unknown): SourceBatchResponse {
+    const parsed = sourceBatchResponseSchema.safeParse(value);
+    if (!parsed.success) throw invalidResponse();
+    return parsed.data;
+}

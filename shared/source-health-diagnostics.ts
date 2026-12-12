@@ -135,7 +135,7 @@ function formatQualitySection(sources: SourceHealthSnapshot[], formatTime: (time
                 `执行器：${getSourceAdapterKindLabel(source.adapterKind)}`,
                 `采样 ${metrics.sampleCount} 次 · 成功率 ${formatSourceHealthPercent(metrics.successRate)} · 有效条目率 ${formatSourceHealthPercent(metrics.validItemRate)}`,
                 `重复率 ${formatSourceHealthPercent(metrics.duplicateRate)} · 发布时间完整率 ${formatSourceHealthPercent(metrics.publicationCompleteness)} · 空结果 ${metrics.emptyResultCount} 次`,
-                `有效条目 ${metrics.validItemCount} · 无效条目 ${metrics.invalidItemCount} · 重复条目 ${metrics.duplicateItemCount} · 最近成功 ${formatOptionalTime(source.lastSuccessAt, formatTime)} · 新鲜度 ${formatSourceHealthFreshness(metrics.lastFreshnessMs)}`,
+                `有效条目 ${metrics.validItemCount} · 无效条目 ${metrics.invalidItemCount} · 重复条目 ${metrics.duplicateItemCount} · 截断条目 ${metrics.truncatedItemCount ?? 0} · 最近成功 ${formatOptionalTime(source.lastSuccessAt, formatTime)} · 新鲜度 ${formatSourceHealthFreshness(metrics.lastFreshnessMs)}`,
                 metrics.lastEmptyReason ? `最近空结果原因：${metrics.lastEmptyReason}` : undefined,
             ]
                 .filter((line): line is string => line !== undefined)

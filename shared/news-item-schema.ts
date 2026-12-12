@@ -6,6 +6,7 @@ import { articleTimestamp } from "./article-time";
 import type { NewsItem, SourceID } from "./types";
 
 const DEFAULT_LIMIT = 30;
+export const MAX_RAW_NEWS_ITEMS = 1000;
 const TRACKING_QUERY_PATTERN = /^(utm_|spm$|from$|ref$|source$|share$|fbclid$|gclid$|igshid$|yclid$)/i;
 
 const MAX_NEWS_TITLE_LENGTH = 500;
@@ -47,6 +48,19 @@ const newsItemSchema = z
     })
     .strip();
 
+/** Source responses already contain normalized items. Reject invalid wire values rather than repairing them. */
+export const wireNewsItemSchema = newsItemSchema
+    .extend({
+        id: z.union([z.string().trim().min(1).max(MAX_NEWS_ID_LENGTH), z.number().finite()]),
+        mobileUrl: z
+            .string()
+            .max(MAX_NEWS_URL_LENGTH)
+            .refine((value) => safeNewsUrl(value) !== undefined)
+            .optional(),
+        pubDate: dateValueSchema.optional(),
+    })
+    .refine((item) => safeNewsUrl(item.url) !== undefined);
+
 export interface NormalizeNewsItemsOptions {
     sourceId?: SourceID;
     limit?: number;
@@ -54,6 +68,7 @@ export interface NormalizeNewsItemsOptions {
 
 export interface NewsItemsNormalizationQuality {
     rawItemCount: number;
+    truncatedItemCount?: number;
     validItemCount: number;
     invalidItemCount: number;
     duplicateItemCount: number;
@@ -79,8 +94,9 @@ export function normalizeNewsItemsWithQuality(
     let publishedItemCount = 0;
     let newestPublishedAt: number | undefined;
 
-    for (const item of items) {
-        const normalized = normalizeNewsItem(item, options.sourceId);
+    const inspectedCount = Math.min(items.length, MAX_RAW_NEWS_ITEMS);
+    for (let index = 0; index < inspectedCount; index += 1) {
+        const normalized = normalizeNewsItem(items[index], options.sourceId);
         if (!normalized) {
             invalidItemCount += 1;
             continue;
@@ -107,6 +123,7 @@ export function normalizeNewsItemsWithQuality(
         items: normalizedItems,
         quality: {
             rawItemCount: items.length,
+            ...(items.length > inspectedCount ? { truncatedItemCount: items.length - inspectedCount } : {}),
             validItemCount,
             invalidItemCount,
             duplicateItemCount,
