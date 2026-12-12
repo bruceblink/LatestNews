@@ -68,6 +68,25 @@ describe("source health cache degradation", () => {
         });
     });
 
+    it("counts truncated raw items separately from inspected invalid items", () => {
+        const id = "hackernews" as SourceID;
+        const sampledAt = Date.parse("2026-07-05T08:00:00.000Z");
+        recordSourceQuality(
+            id,
+            {
+                rawItemCount: 1200,
+                validItemCount: 999,
+                invalidItemCount: 1,
+                duplicateItemCount: 0,
+                publishedItemCount: 10,
+                truncatedItemCount: 200,
+            },
+            sampledAt
+        );
+        const snapshot = getSourceHealthSnapshot(id);
+        expect(snapshot.quality).toMatchObject({ rawItemCount: 1200, invalidItemCount: 1, truncatedItemCount: 200 });
+    });
+
     it("accumulates quality counters for the current sampling window", () => {
         const qualitySourceId = "juejin" as SourceID;
         const sampledAt = Date.parse("2026-07-05T08:00:00.000Z");

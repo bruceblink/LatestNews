@@ -7,6 +7,7 @@ export interface SourceHealthQualityMetrics {
     duplicateRate?: number;
     publicationCompleteness?: number;
     rawItemCount: number;
+    truncatedItemCount?: number;
     validItemCount: number;
     invalidItemCount: number;
     duplicateItemCount: number;
@@ -22,14 +23,17 @@ export function getSourceHealthQualityMetrics(source: SourceHealthSnapshot): Sou
     const sampleCount = source.successCount + source.errorCount;
     const rawItemCount = quality?.rawItemCount ?? 0;
     const validItemCount = quality?.validItemCount ?? 0;
+    const truncatedItemCount = quality?.truncatedItemCount ?? 0;
+    const inspectedItemCount = rawItemCount - truncatedItemCount;
 
     return {
         sampleCount,
         ...(sampleCount > 0 ? { successRate: source.successCount / sampleCount } : {}),
-        ...(rawItemCount > 0 ? { validItemRate: validItemCount / rawItemCount } : {}),
-        ...(rawItemCount > 0 ? { duplicateRate: (quality?.duplicateItemCount ?? 0) / rawItemCount } : {}),
+        ...(inspectedItemCount > 0 ? { validItemRate: validItemCount / inspectedItemCount } : {}),
+        ...(inspectedItemCount > 0 ? { duplicateRate: (quality?.duplicateItemCount ?? 0) / inspectedItemCount } : {}),
         ...(validItemCount > 0 ? { publicationCompleteness: (quality?.publishedItemCount ?? 0) / validItemCount } : {}),
         rawItemCount,
+        ...(truncatedItemCount > 0 ? { truncatedItemCount } : {}),
         validItemCount,
         invalidItemCount: quality?.invalidItemCount ?? 0,
         duplicateItemCount: quality?.duplicateItemCount ?? 0,

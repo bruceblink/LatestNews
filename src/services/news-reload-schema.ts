@@ -1,33 +1,19 @@
 import { z } from "zod";
 import { safeNewsUrl } from "@shared/news-url-policy";
 import { describeSourceError } from "@shared/source-error";
+import {
+    sourceResponseSchema,
+    sourceItemsResponseSchema,
+    sourceBatchResponseSchema,
+} from "@shared/source-response-schema";
 
 const str = z.string();
 const num = z.number();
 const strings = z.array(str);
-const date = z.union([num, str]);
 const url = str.refine((value) => safeNewsUrl(value) !== undefined);
 const optionalNumber = num.optional();
 const optionalString = str.optional();
-const item = z.object({
-    id: z.union([str, num]),
-    title: str,
-    url,
-    mobileUrl: url.optional(),
-    pubDate: date.optional(),
-    extra: z
-        .object({
-            hover: optionalString,
-            date: date.optional(),
-            info: z.union([z.literal(false), str]).optional(),
-            diff: optionalNumber,
-            icon: z.union([z.literal(false), str, z.object({ url: str, scale: num })]).optional(),
-        })
-        .optional(),
-});
-const status = z.enum(["success", "cache", "degraded-cache", "stale-cache", "empty"]);
-const source = z.object({ id: str, name: optionalString, updatedTime: date, status, items: z.array(item) });
-const freshSource = source.refine((s) => ["success", "cache"].includes(s.status) && s.items.length > 0);
+const freshSource = sourceResponseSchema.refine((s) => ["success", "cache"].includes(s.status) && s.items.length > 0);
 const meta = z
     .object({
         generatedAt: num,
@@ -128,47 +114,16 @@ const insights = z.object({
         }))
     ),
 });
-const batch = z
-    .object({
-        data: z.array(source).min(1),
-        meta: z.object({
-            generatedAt: num,
-            requestedSourceCount: num,
-            resolvedSourceCount: num,
-            partial: z.literal(false),
-            omittedSourceIds: strings,
-            itemCount: num,
-            unfilteredItemCount: num,
-            filters: z.object({
-                sourceIds: strings,
-                columns: strings,
-                types: strings,
-                since: optionalNumber,
-                limit: optionalNumber,
-            }),
-        }),
-        errors: z.array(z.unknown()).length(0),
-    })
-    .refine(
-        (r) =>
-            r.data.some((s) => s.items.length > 0) &&
-            r.data.every((s) => ["success", "cache", "empty"].includes(s.status)) &&
-            r.meta.requestedSourceCount === r.meta.resolvedSourceCount &&
-            r.meta.omittedSourceIds.length === 0
-    );
-const sourceItems = z.object({
-    data: freshSource,
-    meta: z.object({
-        generatedAt: num,
-        sourceId: str,
-        status,
-        itemCount: num,
-        unfilteredItemCount: num,
-        since: optionalNumber,
-        limit: optionalNumber,
-    }),
-    errors: z.array(z.unknown()).length(0),
-});
+const batch = sourceBatchResponseSchema.refine(
+    (r) =>
+        !r.meta.partial &&
+        r.errors.length === 0 &&
+        r.data.some((s) => s.items.length > 0) &&
+        r.data.every((s) => ["success", "cache", "empty"].includes(s.status))
+);
+const sourceItems = sourceItemsResponseSchema.refine(
+    (r) => ["success", "cache"].includes(r.data.status) && r.data.items.length > 0 && r.errors.length === 0
+);
 const metadataItem = z.object({
     id: str,
     name: str,

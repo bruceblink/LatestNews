@@ -14,6 +14,7 @@ export interface SourceHealthEvent {
 /** Cumulative source-quality counters for the current service sampling window. */
 export interface SourceHealthQuality {
     rawItemCount: number;
+    truncatedItemCount?: number;
     validItemCount: number;
     invalidItemCount: number;
     duplicateItemCount: number;

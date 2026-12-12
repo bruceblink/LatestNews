@@ -1,7 +1,8 @@
 import type { MaybePromise } from "@shared/type.util";
 
-import { $fetch } from "ofetch";
+import { $fetch, type FetchOptions } from "ofetch";
 import { resolveNewsApiBaseUrl } from "@shared/news-api-url";
+import { readSourceResponseJson } from "@shared/source-response-body";
 
 export function safeParseString<T = unknown>(str: string): T | "" {
     try {
@@ -44,6 +45,17 @@ export const myFetch = $fetch.create({
     retry: 0,
     baseURL: resolveNewsApiBaseUrl(import.meta.env.VITE_NEWS_API_URL, import.meta.env.LATESTNEWS_DESKTOP),
 });
+
+/** Keep the timeout active while consuming the body and validate size before JSON parsing. */
+export async function fetchSourceJson(path: string, options: FetchOptions<"stream"> = {}): Promise<unknown> {
+    const response = await myFetch.raw(path, {
+        ...options,
+        responseType: "stream",
+        ignoreResponseError: true,
+        signal: AbortSignal.timeout(15000),
+    });
+    return readSourceResponseJson(response);
+}
 
 export const apiFetch = $fetch.create({
     credentials: "include",

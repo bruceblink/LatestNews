@@ -18,8 +18,8 @@ import type {
     EntireSourcesResponse,
 } from "@shared/source-api";
 
-import { myFetch } from "~/utils";
 import dataSources from "@shared/data-sources";
+import { myFetch, fetchSourceJson } from "~/utils";
 import { validArchiveKey } from "@shared/article-archive";
 import { isDynamicSourceId } from "@shared/dynamic-source-id";
 import { resolveSourceBatchSelection } from "@shared/source-batch";
@@ -28,6 +28,11 @@ import { createSourceBatchResponse } from "@shared/source-batch-response";
 import { isDesktopCollectionMode } from "@shared/desktop-collection-mode";
 import { createSourceMetadataResponse, createSourceMetadataItemResponse } from "@shared/source-metadata";
 import { filterSourceItems, parseSourceItemsSince, normalizeSourceItemsLimit } from "@shared/source-items";
+import {
+    validateSourceResponse,
+    validateSourceItemsResponse,
+    validateSourceBatchResponse,
+} from "@shared/source-response-schema";
 import {
     sourceApi,
     getSourceItemsPath,
@@ -109,7 +114,11 @@ export async function fetchSourceItemsV1(
             ((query?.latest || query?.clearCache) && typeof window !== "undefined"
                 ? createBearerHeaders(window.localStorage?.getItem("access_token"))
                 : undefined);
-        return await myFetch(getSourceItemsPath(id), { query, ...(refreshHeaders && { headers: refreshHeaders }) });
+        const result = await fetchSourceJson(getSourceItemsPath(id), {
+            query,
+            ...(refreshHeaders && { headers: refreshHeaders }),
+        });
+        return validateSourceItemsResponse(result, dataSources[id]?.redirect ?? id);
     } catch (error) {
         if (remoteConfig.mode === "remote" || !bridge || !shouldFallbackToLocal(error)) throw error;
         if (!(await getDesktopLocalSourceIds()).has(id)) throw error;
@@ -131,11 +140,13 @@ export function fetchUnifiedFeed(payload: UnifiedFeedPayload, latest = false): P
     });
 }
 
-function fetchRemoteSourceBatch(payload: SourceBatchPayload): Promise<SourceBatchResponse> {
-    return myFetch(sourceApi.sourceBatchV1, {
-        method: "POST",
-        body: payload,
-    });
+async function fetchRemoteSourceBatch(payload: SourceBatchPayload): Promise<SourceBatchResponse> {
+    return validateSourceBatchResponse(
+        await fetchSourceJson(sourceApi.sourceBatchV1, {
+            method: "POST",
+            body: payload,
+        })
+    );
 }
 
 async function fetchDesktopSourceBatch(payload: SourceBatchPayload): Promise<SourceBatchResponse> {
@@ -270,10 +281,8 @@ async function fetchDesktopLocalSource(
     refresh?: boolean
 ) {
     try {
-        return (
-            (await (refresh ? bridge.fetchCrawlerSource(sourceId, true) : bridge.fetchCrawlerSource(sourceId))) ??
-            undefined
-        );
+        const value = await (refresh ? bridge.fetchCrawlerSource(sourceId, true) : bridge.fetchCrawlerSource(sourceId));
+        return value == null ? undefined : validateSourceResponse(value, sourceId);
     } catch {
         return undefined;
     }

@@ -29,7 +29,7 @@ function getField(value: unknown, key: string): unknown {
     }
 }
 
-function isKnownCode(value: unknown): value is PublicSourceErrorCode {
+export function isKnownCode(value: unknown): value is PublicSourceErrorCode {
     return typeof value === "string" && Object.prototype.hasOwnProperty.call(messages, value);
 }
 
