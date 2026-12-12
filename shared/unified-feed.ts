@@ -1,7 +1,7 @@
 import { metadata } from "./metadata";
 import dataSources from "./data-sources";
 import { normalizeReadingStateUrl } from "./reading-state";
-import { filterSafeNewsItemLinks } from "./news-url-policy";
+import { aggregateNewsItems } from "./news-item-aggregation";
 import { parseSourceItemsSince, normalizeSourceItemsLimit } from "./source-items";
 
 import type { ColumnID, NewsItem, SourceID, SourceResponse } from "./types";
@@ -43,8 +43,11 @@ export interface NormalizedUnifiedFeedFilters {
 
 export interface UnifiedFeedItem {
     id: string;
+    canonicalUrl: string;
     sourceId: SourceID;
     sourceName: string;
+    sourceIds: SourceID[];
+    sourceNames: string[];
     categoryId: UnifiedFeedCategoryID;
     categoryName: string;
     title: string;
@@ -152,35 +155,34 @@ export function createUnifiedFeedView(responses: SourceResponse[], filters: Unif
 }
 
 export function collectUnifiedFeedItems(responses: SourceResponse[]): UnifiedFeedItem[] {
-    return responses
-        .flatMap((response) => {
-            const source = dataSources[response.id];
-            const sourceName = response.name ?? source?.name ?? response.id;
+    return aggregateNewsItems(responses)
+        .map(({ canonicalUrl, representative, sources }): UnifiedFeedItem => {
+            const sourceIds = sources.map((source) => source.sourceId);
+            const sourceNames = sources.map((source) => source.sourceName);
+            const source = dataSources[representative.sourceId];
             const categoryId = source?.column ?? "uncategorized";
-            const categoryName = getCategoryName(categoryId);
-            const responseUpdatedTime = parseSourceItemsSince(response.updatedTime);
+            const title = representative.item.title.trim();
+            const url = representative.item.url.trim();
 
-            return filterSafeNewsItemLinks(response.items)
-                .map((item): UnifiedFeedItem | undefined => {
-                    const title = item.title?.trim();
-                    const url = item.url?.trim();
-                    if (!title || !url) return undefined;
-
-                    return {
-                        id: `${response.id}:${String(item.id)}`,
-                        sourceId: response.id,
-                        sourceName,
-                        categoryId,
-                        categoryName,
-                        title,
-                        url,
-                        mobileUrl: item.mobileUrl,
-                        publishedAt: parseSourceItemsSince(item.pubDate ?? item.extra?.date),
-                        responseUpdatedTime,
-                        item,
-                    };
-                })
-                .filter((item): item is UnifiedFeedItem => Boolean(item));
+            return {
+                id:
+                    sourceIds.length === 1
+                        ? `${representative.sourceId}:${String(representative.item.id)}`
+                        : `article:${canonicalUrl}`,
+                canonicalUrl,
+                sourceId: representative.sourceId,
+                sourceName: sourceNames.join(" / "),
+                sourceIds,
+                sourceNames,
+                categoryId,
+                categoryName: getCategoryName(categoryId),
+                title,
+                url,
+                mobileUrl: representative.item.mobileUrl,
+                publishedAt: representative.publishedAt,
+                responseUpdatedTime: representative.responseUpdatedTime,
+                item: representative.item,
+            };
         })
         .sort(
             (a, b) =>
@@ -222,10 +224,10 @@ export function filterUnifiedFeedItems(
     const hiddenUrls = filters.hiddenUrls?.length ? new Set(filters.hiddenUrls) : undefined;
 
     return items.filter((item) => {
-        if (filters.sourceId && item.sourceId !== filters.sourceId) return false;
+        if (filters.sourceId && !item.sourceIds.includes(filters.sourceId)) return false;
         if (filters.categoryId && item.categoryId !== filters.categoryId) return false;
         if (filters.since && (item.publishedAt ?? item.responseUpdatedTime ?? 0) < filters.since) return false;
-        if (hiddenUrls?.has(normalizeReadingStateUrl(item.url))) return false;
+        if (hiddenUrls?.has(normalizeReadingStateUrl(item.canonicalUrl))) return false;
         if (!keyword) return true;
 
         return [item.title, item.sourceName, item.sourceId, item.categoryName]
@@ -238,16 +240,21 @@ function createSourceSummaries(items: UnifiedFeedItem[]): UnifiedFeedSourceSumma
     const summaries = new Map<SourceID, UnifiedFeedSourceSummary>();
 
     for (const item of items) {
-        const current = summaries.get(item.sourceId) ?? {
-            sourceId: item.sourceId,
-            sourceName: item.sourceName,
-            itemCount: 0,
-            latestPublishedAt: undefined,
-        };
+        item.sourceIds.forEach((sourceId, index) => {
+            const current = summaries.get(sourceId) ?? {
+                sourceId,
+                sourceName: item.sourceNames[index] ?? sourceId,
+                itemCount: 0,
+                latestPublishedAt: undefined,
+            };
 
-        current.itemCount += 1;
-        current.latestPublishedAt = maxPair(current.latestPublishedAt, item.publishedAt ?? item.responseUpdatedTime);
-        summaries.set(item.sourceId, current);
+            current.itemCount += 1;
+            current.latestPublishedAt = maxPair(
+                current.latestPublishedAt,
+                item.publishedAt ?? item.responseUpdatedTime
+            );
+            summaries.set(sourceId, current);
+        });
     }
 
     return [...summaries.values()].sort(
@@ -274,7 +281,7 @@ function createCategorySummaries(items: UnifiedFeedItem[]): UnifiedFeedCategoryS
 
         current.itemCount += 1;
         current.latestPublishedAt = maxPair(current.latestPublishedAt, item.publishedAt ?? item.responseUpdatedTime);
-        current.sources.add(item.sourceId);
+        item.sourceIds.forEach((sourceId) => current.sources.add(sourceId));
         summaries.set(item.categoryId, current);
     }
 

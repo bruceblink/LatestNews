@@ -1,5 +1,5 @@
 import { parseSourceItemsSince } from "./source-items";
-import { filterSafeNewsItemLinks } from "./news-url-policy";
+import { aggregateNewsItems, type AggregatedNewsItem } from "./news-item-aggregation";
 
 import type { NewsItem } from "./types";
 import type { SourceBatchResponse } from "./source-api";
@@ -27,6 +27,8 @@ export interface JsonFeedItem {
     _latestnews: {
         source_id: string;
         source_name?: string;
+        source_ids?: string[];
+        source_names?: string[];
     };
 }
 
@@ -41,11 +43,14 @@ export interface JsonFeed {
 
 interface FeedItem {
     id: string;
+    canonicalUrl: string;
     url: string;
     title: string;
     contentText?: string;
     sourceId: string;
     sourceName?: string;
+    sourceIds: string[];
+    sourceNames: string[];
     publishedAt?: number;
 }
 
@@ -64,10 +69,11 @@ export function createJsonFeed(response: SourceBatchResponse, options: FeedExpor
             title: item.title,
             content_text: item.contentText,
             date_published: formatIsoDate(item.publishedAt),
-            authors: item.sourceName ? [{ name: item.sourceName }] : undefined,
+            authors: item.sourceNames.length ? item.sourceNames.map((name) => ({ name })) : undefined,
             _latestnews: {
                 source_id: item.sourceId,
                 source_name: item.sourceName,
+                ...(item.sourceIds.length > 1 ? { source_ids: item.sourceIds, source_names: item.sourceNames } : {}),
             },
         })),
     };
@@ -115,9 +121,7 @@ export function createRssFeedXml(response: SourceBatchResponse, options: FeedExp
 
 export function collectFeedItems(response: SourceBatchResponse, options: Pick<FeedExportOptions, "maxItems"> = {}) {
     const maxItems = options.maxItems ?? DEFAULT_MAX_FEED_ITEMS;
-    const items = response.data.flatMap((source) =>
-        filterSafeNewsItemLinks(source.items).map((item) => createFeedItem(source.id, source.name, item))
-    );
+    const items = aggregateNewsItems(response.data).map(createFeedItem);
 
     return items
         .sort(
@@ -129,17 +133,27 @@ export function collectFeedItems(response: SourceBatchResponse, options: Pick<Fe
         .slice(0, maxItems);
 }
 
-function createFeedItem(sourceId: string, sourceName: string | undefined, item: NewsItem): FeedItem {
-    const publishedAt = parseSourceItemsSince(item.pubDate ?? item.extra?.date);
-    const contentText = getItemContentText(sourceName, item);
+function createFeedItem(aggregated: AggregatedNewsItem): FeedItem {
+    const { canonicalUrl, representative, sources } = aggregated;
+    const sourceIds = sources.map((source) => source.sourceId);
+    const sourceNames = sources.map((source) => source.sourceName);
+    const sourceName = sourceNames.join(" / ");
+    const publishedAt = representative.publishedAt ?? parseSourceItemsSince(representative.item.pubDate);
+    const contentText = getItemContentText(sourceName, representative.item);
 
     return {
-        id: `${sourceId}:${String(item.id ?? item.url)}`,
-        url: item.url,
-        title: item.title,
+        id:
+            sourceIds.length === 1
+                ? `${sourceIds[0]}:${String(representative.item.id ?? canonicalUrl)}`
+                : `article:${canonicalUrl}`,
+        canonicalUrl,
+        url: representative.item.url,
+        title: representative.item.title,
         contentText,
-        sourceId,
+        sourceId: sourceIds[0],
         sourceName,
+        sourceIds,
+        sourceNames,
         publishedAt,
     };
 }

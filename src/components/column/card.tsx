@@ -10,6 +10,7 @@ import { NewsLink } from "~/components/reading/NewsLink";
 import { useReadingState } from "~/hooks/useReadingState";
 import { useRelativeTime } from "~/hooks/useRelativeTime.ts";
 import { CardHeader } from "~/components/column/cardHeader.tsx";
+import { normalizeReadingStateUrl } from "@shared/reading-state";
 import { motion, useInView, AnimatePresence } from "framer-motion";
 import { ReadingStateActions } from "~/components/reading/ReadingStateActions";
 import React, { useRef, useMemo, useState, useEffect, forwardRef, useCallback, useImperativeHandle } from "react";
@@ -303,7 +304,7 @@ function NewsListHot({ id, items }: { id: SourceID; items: NewsItem[] }) {
     const { width } = useWindowSize();
     const { history, addHistory } = useHistory();
     const { isHiddenUrl } = useReadingState();
-    const readUrls = useMemo(() => new Set(history.map((item) => item.url)), [history]);
+    const readUrls = useMemo(() => new Set(history.map((item) => normalizeReadingStateUrl(item.url))), [history]);
     const sourceName = dataSources[id]?.name ?? id;
     const visibleItems = useMemo(() => items.filter((item) => !isHiddenUrl(item.url)), [isHiddenUrl, items]);
     const handleClick = useCallback(
@@ -315,7 +316,7 @@ function NewsListHot({ id, items }: { id: SourceID; items: NewsItem[] }) {
     return (
         <ol className="news-list">
             {visibleItems?.map((item, i) => {
-                const isRead = readUrls.has(item.url);
+                const isRead = readUrls.has(normalizeReadingStateUrl(item.url));
 
                 return (
                     <li key={item.id} title={item.extra?.hover} className={clsx("news-row", isRead && "is-read")}>
@@ -356,7 +357,7 @@ function NewsListTimeLine({ id, items }: { id: SourceID; items: NewsItem[] }) {
     const { width } = useWindowSize();
     const { history, addHistory } = useHistory();
     const { isHiddenUrl } = useReadingState();
-    const readUrls = useMemo(() => new Set(history.map((item) => item.url)), [history]);
+    const readUrls = useMemo(() => new Set(history.map((item) => normalizeReadingStateUrl(item.url))), [history]);
     const sourceName = dataSources[id]?.name ?? id;
     const visibleItems = useMemo(() => items.filter((item) => !isHiddenUrl(item.url)), [isHiddenUrl, items]);
     const handleClick = useCallback(
@@ -368,7 +369,7 @@ function NewsListTimeLine({ id, items }: { id: SourceID; items: NewsItem[] }) {
     return (
         <ol className="news-timeline">
             {visibleItems?.map((item) => {
-                const isRead = readUrls.has(item.url);
+                const isRead = readUrls.has(normalizeReadingStateUrl(item.url));
 
                 return (
                     <li key={`${item.id}-${item.pubDate || item?.extra?.date || ""}`} className="timeline-entry">

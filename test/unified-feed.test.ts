@@ -65,6 +65,64 @@ describe("unified feed helpers", () => {
         });
     });
 
+    it("deduplicates canonical URLs and keeps every source mapping", () => {
+        const items = collectUnifiedFeedItems([
+            createResponse("weibo" as SourceID, "微博", [
+                {
+                    id: "raw-weibo",
+                    title: "同一篇报道（微博）",
+                    url: "https://m.example.com/story?utm_source=weibo",
+                    pubDate: NOW - 5 * 60 * 1000,
+                },
+            ]),
+            createResponse("ithome" as SourceID, "IT Home", [
+                {
+                    id: "raw-ithome",
+                    title: "同一篇报道（IT Home）",
+                    url: "https://www.example.com/story",
+                    pubDate: NOW - 60 * 1000,
+                },
+            ]),
+        ]);
+
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({
+            canonicalUrl: "https://example.com/story",
+            sourceIds: ["ithome", "weibo"],
+            sourceNames: ["IT Home", "微博"],
+            title: "同一篇报道（IT Home）",
+        });
+
+        const view = createUnifiedFeedView(
+            [
+                createResponse("weibo" as SourceID, "微博", [
+                    { id: "raw-weibo", title: "报道", url: "https://m.example.com/story?utm_source=weibo" },
+                ]),
+                createResponse("ithome" as SourceID, "IT Home", [
+                    { id: "raw-ithome", title: "报道", url: "https://www.example.com/story" },
+                ]),
+            ],
+            { sourceId: "weibo" }
+        );
+        expect(view.items).toHaveLength(1);
+        expect(view.totalItemCount).toBe(1);
+        expect(view.sourceSummaries.map((summary) => [summary.sourceId, summary.itemCount])).toEqual([
+            ["ithome", 1],
+            ["weibo", 1],
+        ]);
+
+        expect(
+            createUnifiedFeedView(
+                [
+                    createResponse("weibo" as SourceID, "微博", [
+                        { id: "raw-weibo", title: "报道", url: "https://m.example.com/story?utm_source=weibo" },
+                    ]),
+                ],
+                { hiddenUrls: ["https://www.example.com/story"] }
+            ).items
+        ).toHaveLength(0);
+    });
+
     it("normalizes filters and creates feed summaries", () => {
         const view = createUnifiedFeedView(
             [

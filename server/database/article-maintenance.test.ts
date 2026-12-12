@@ -312,7 +312,7 @@ describe("N4-P2 independent index maintenance", () => {
             try {
                 expect(await index.upsertSourceItems("weibo", [...items, last], 2000, owner)).toEqual({
                     inserted: 29,
-                    updated: 1,
+                    updated: 0,
                 });
                 expect(tx).toHaveBeenCalledTimes(2);
                 expect(

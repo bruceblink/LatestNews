@@ -4,6 +4,7 @@ import type { HistoryItem } from "~/atoms/historyAtom";
 import { useAtom } from "jotai";
 import { useCallback } from "react";
 import dataSources from "@shared/data-sources";
+import { normalizeReadingStateUrl } from "@shared/reading-state";
 import { MAX_HISTORY_SIZE, readingHistoryAtom } from "~/atoms/historyAtom";
 
 export function useHistory() {
@@ -14,7 +15,8 @@ export function useHistory() {
             const sourceName = dataSources[sourceId]?.name ?? sourceId;
             setHistory((prev) => {
                 // 去重：同 url 已存在则先移除旧记录再插入最新
-                const filtered = prev.filter((item) => item.url !== url);
+                const normalizedUrl = normalizeReadingStateUrl(url);
+                const filtered = prev.filter((item) => normalizeReadingStateUrl(item.url) !== normalizedUrl);
                 const newItem: HistoryItem = {
                     newsId,
                     title,
@@ -35,7 +37,8 @@ export function useHistory() {
 
     const removeHistory = useCallback(
         (url: string) => {
-            setHistory((prev) => prev.filter((item) => item.url !== url));
+            const normalizedUrl = normalizeReadingStateUrl(url);
+            setHistory((prev) => prev.filter((item) => normalizeReadingStateUrl(item.url) !== normalizedUrl));
         },
         [setHistory]
     );

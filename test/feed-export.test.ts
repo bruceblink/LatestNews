@@ -53,6 +53,32 @@ describe("feed export", () => {
         expect(collectFeedItems(createBatchResponse()).map((item) => item.sourceId)).toEqual(["weibo", "jin10"]);
     });
 
+    it("exports one item for canonical URL duplicates and retains source metadata", () => {
+        const response = createBatchResponse();
+        response.data[1].items[0] = {
+            ...response.data[0].items[0],
+            id: "jin10-copy",
+            title: "金十重复报道",
+            url: "https://m.example.com/weibo?utm_source=jin10",
+            pubDate: NOW + 2_000,
+        };
+
+        const items = collectFeedItems(response);
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({
+            id: "article:https://example.com/weibo",
+            canonicalUrl: "https://example.com/weibo",
+            url: "https://m.example.com/weibo?utm_source=jin10",
+            sourceIds: ["jin10", "weibo"],
+            sourceNames: ["金十", "微博"],
+            title: "金十重复报道",
+        });
+
+        expect(
+            createJsonFeed(response, { title: "Test", siteUrl: "https://example.test" }).items[0]._latestnews
+        ).toMatchObject({ source_ids: ["jin10", "weibo"], source_names: ["金十", "微博"] });
+    });
+
     it("does not export unsafe legacy article links", () => {
         const response = createBatchResponse();
         response.data[0].items.push({ id: "bad", title: "Unsafe", url: "file:///legacy" });

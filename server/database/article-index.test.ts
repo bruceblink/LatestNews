@@ -50,6 +50,19 @@ describe("article index", () => {
         expect(result.items[0]?.title).toBe("Updated title");
     });
 
+    it("counts canonical URL duplicates once per snapshot and keeps the source mapping", async () => {
+        const index = await createIndex();
+        const result = await index.upsertSourceItems("weibo", [
+            createItem("mobile", "Older title", "https://m.example.com/story?utm_source=feed"),
+            createItem("desktop", "Newer title", "https://www.example.com/story"),
+        ]);
+
+        expect(result).toEqual({ inserted: 1, updated: 0 });
+        await expect(index.search({ query: "Newer title" })).resolves.toMatchObject({
+            items: [expect.objectContaining({ canonicalUrl: "https://example.com/story", sourceIds: ["weibo"] })],
+        });
+    });
+
     it("associates stable event IDs and rebuilds the FTS index", async () => {
         const db = createDatabase(sqliteConnector({ name: ":memory:" }));
         databases.push(db);

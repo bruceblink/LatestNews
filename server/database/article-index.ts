@@ -254,9 +254,13 @@ export class ArticleIndex {
         let inserted = 0;
         let updated = 0;
 
+        const uniqueItems = new Map<string, NewsItem>();
         for (const item of filterSafeNewsItemLinks(items)) {
             const canonicalUrl = normalizeNewsItemUrlKey(item.url);
-            if (!canonicalUrl) continue;
+            if (canonicalUrl) uniqueItems.set(canonicalUrl, item);
+        }
+
+        for (const [canonicalUrl, item] of uniqueItems) {
             const rawItemId = String(item.id);
             const contentFingerprint = createContentFingerprint(item, canonicalUrl);
             const candidate = "article-v2-" + createHash("sha256").update(canonicalUrl).digest("hex");
@@ -338,11 +342,14 @@ export class ArticleIndex {
         now: number,
         maintenanceOwner?: string
     ) {
-        const valid = filterSafeNewsItemLinks(items).flatMap((item) => {
+        const validByUrl = new Map<string, { item: NewsItem; url: string }>();
+        for (const item of filterSafeNewsItemLinks(items)) {
             const url = normalizeNewsItemUrlKey(item.url);
-            return url ? [{ item, url }] : [];
-        });
+            if (url) validByUrl.set(url, { item, url });
+        }
+        const valid = [...validByUrl.values()];
         let inserted = 0;
+        let updated = 0;
         for (let offset = 0; offset < valid.length; offset += 30) {
             const group = valid.slice(offset, offset + 30);
             const unique = new Map(group.map((row) => [row.url, row.item]));
@@ -418,7 +425,9 @@ export class ArticleIndex {
                 maintenanceOwner
             );
             if (rows.length !== unique.size) throw new Error("Article batch returned incomplete identities.");
-            inserted += unique.size - Number((prior[0] as { count: number }).count);
+            const insertedInGroup = unique.size - Number((prior[0] as { count: number }).count);
+            inserted += insertedInGroup;
+            updated += unique.size - insertedInGroup;
             if (this.ftsAvailable && this.recoveryAvailable) {
                 try {
                     await executeArticleBatch(
@@ -445,7 +454,7 @@ export class ArticleIndex {
                 }
             }
         }
-        return { inserted, updated: valid.length - inserted };
+        return { inserted, updated };
     }
 
     async resolveEventIds(topicEvents: TopicEvent[]): Promise<TopicEvent[]> {
@@ -706,7 +715,9 @@ export class ArticleIndex {
         const keys = rows.map((row) => row.article_key);
         const placeholders = keys.map(() => "?").join(", ");
         const sourceRows = await this.db
-            .prepare(`SELECT article_key, source_id FROM article_sources WHERE article_key IN (${placeholders})`)
+            .prepare(
+                `SELECT article_key, source_id FROM article_sources WHERE article_key IN (${placeholders}) ORDER BY source_id ASC`
+            )
             .all(...keys);
         const sourcesByArticle = new Map<string, SourceID[]>();
         for (const row of getRows(sourceRows) as ArticleSourceRow[]) {

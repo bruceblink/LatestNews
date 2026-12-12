@@ -15,6 +15,7 @@ import { useRelativeTime } from "~/hooks/useRelativeTime";
 import { useReadingState } from "~/hooks/useReadingState";
 import { getReadingStateList } from "@shared/reading-state";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { normalizeReadingStateUrl } from "@shared/reading-state";
 import { formatReadingHistoryExport } from "@shared/history-export";
 import { shouldUseOfflineReadingSnapshot } from "@shared/offline-reading-state";
 import { hasBrowserStorageValue } from "~/services/offline-reading-state.service";
@@ -417,7 +418,11 @@ function HistoryPage() {
                                         onRemove={() => {
                                             if (useHistorySnapshot) {
                                                 replaceHistory(
-                                                    activeHistory.filter((historyItem) => historyItem.url !== item.url)
+                                                    activeHistory.filter(
+                                                        (historyItem) =>
+                                                            normalizeReadingStateUrl(historyItem.url) !==
+                                                            normalizeReadingStateUrl(item.url)
+                                                    )
                                                 );
                                                 return;
                                             }

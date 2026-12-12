@@ -23,6 +23,8 @@ import { useRelativeTime } from "~/hooks/useRelativeTime";
 import { useReadingState } from "~/hooks/useReadingState";
 import { getUnifiedFeedCacheKey } from "@shared/source-api";
 import { fetchUnifiedFeed } from "~/services/source.service";
+import { mergeSourceBatchHistory } from "@shared/feed-history";
+import { normalizeReadingStateUrl } from "@shared/reading-state";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ReadingStateActions } from "~/components/reading/ReadingStateActions";
 import { memo, useRef, useMemo, useState, useEffect, useCallback } from "react";
@@ -126,7 +128,7 @@ function FeedPage() {
             const response = await fetchUnifiedFeed({ sources, ...(currentSince && { since: currentSince }) }, latest);
             const previous = queryClient.getQueryData<SourceBatchResponse>(queryKey);
             const historical = previous ?? offlineSnapshot?.response;
-            const display = mergeFeedHistory(response, historical);
+            const display = mergeSourceBatchHistory(response, historical);
             // Preserve a complete offline snapshot across partial refreshes.
             if (
                 display === response &&
@@ -188,7 +190,7 @@ function FeedPage() {
         setVisibleItemCount(unifiedFeedInitialVisibleItems);
     }, [feedView.items]);
 
-    const readUrls = useMemo(() => new Set(history.map((item) => item.url)), [history]);
+    const readUrls = useMemo(() => new Set(history.map((item) => normalizeReadingStateUrl(item.url))), [history]);
     const sourceOptions = sourceOptionView.sourceSummaries.slice(0, 80);
     const hasActiveFilters = Boolean(
         feedView.activeFilters.keyword || sourceId !== "all" || categoryId !== "all" || since !== "24h"
@@ -426,20 +428,6 @@ function FeedPage() {
     );
 }
 
-/** Restore unavailable sources within the same scope and window, preserving successful filtered results. */
-function mergeFeedHistory(response: SourceBatchResponse, historical?: SourceBatchResponse): SourceBatchResponse {
-    if (!historical) return response;
-    const available = new Map(response.data.map((source) => [source.id, source]));
-    const omitted = new Set(response.meta.omittedSourceIds);
-    let restored = false;
-    for (const source of historical.data) {
-        if (!source.items.length || (!omitted.has(source.id) && available.get(source.id)?.status !== "empty")) continue;
-        available.set(source.id, { ...source, status: "stale-cache" });
-        restored = true;
-    }
-    return restored ? { ...response, data: [...available.values()] } : response;
-}
-
 // Renders a bounded feed page and lets readers request more entries on demand.
 const FeedList = memo(function FeedListContent({
     items,
@@ -469,7 +457,7 @@ const FeedList = memo(function FeedListContent({
             <div className="flex flex-col gap-2">
                 {items.length ? (
                     items.map((item) => {
-                        const isRead = readUrls.has(item.url);
+                        const isRead = readUrls.has(normalizeReadingStateUrl(item.canonicalUrl));
 
                         return (
                             <article key={item.id} className={clsx("feed-article group", isRead && "is-read")}>

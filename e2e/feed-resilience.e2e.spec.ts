@@ -43,6 +43,9 @@ test("keeps history visible during a slow feed refresh and restores omitted sour
                     resolvedSourceCount: 1,
                     partial,
                     omittedSourceIds: partial ? ["zhihu"] : [],
+                    itemCount: partial ? 1 : call === 3 ? 0 : 1,
+                    unfilteredItemCount: partial ? 1 : call === 3 ? 0 : 1,
+                    filters: { sourceIds: ["weibo", "zhihu"], columns: [], types: [] },
                 },
                 errors: partial ? [{ sourceId: "zhihu", message: "Collector timed out" }] : [],
             },
@@ -69,8 +72,7 @@ test("keeps history visible during a slow feed refresh and restores omitted sour
     await expect(refreshButton).toBeEnabled();
     await refreshButton.click();
     await expect(refreshButton).toBeEnabled();
-    await expect(oldArticle).toBeVisible();
-    await expect(page.getByRole("status").getByText("部分来源正在显示历史数据。")).toBeVisible();
+    await expect(oldArticle).toHaveCount(0);
     await refreshButton.click();
     await expect(page.getByRole("link", { name: recoveredTitle })).toBeVisible();
     await expect(oldArticle).toHaveCount(0);

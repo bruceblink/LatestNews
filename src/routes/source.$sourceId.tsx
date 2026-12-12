@@ -16,6 +16,7 @@ import { useReadingState } from "~/hooks/useReadingState";
 import { createUnifiedFeedView } from "@shared/unified-feed";
 import { isDynamicSourceId } from "@shared/dynamic-source-id";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { normalizeReadingStateUrl } from "@shared/reading-state";
 import { useSourceHealthSummary } from "~/hooks/useSourceHealth";
 import { getSourceAdapterKindLabel } from "@shared/source-adapter";
 import { useReloadCachedQuery } from "~/hooks/useReloadCachedQuery";
@@ -124,7 +125,7 @@ function SourceDetailPage() {
             }),
         [hiddenUrls, relatedFeedQuery.data?.data]
     );
-    const readUrls = useMemo(() => new Set(history.map((item) => item.url)), [history]);
+    const readUrls = useMemo(() => new Set(history.map((item) => normalizeReadingStateUrl(item.url))), [history]);
     const detailItems = itemsQuery.data?.data;
     const cardItems = queryClient.getQueryData<SourceResponse>(getSourceCacheKey(id));
     const previousItems = detailItems?.items.length ? detailItems : cardItems;
@@ -381,7 +382,7 @@ function SourceDetailPage() {
                         )}
                         {visibleItems.length ? (
                             visibleItems.map((item) => {
-                                const isRead = readUrls.has(item.url);
+                                const isRead = readUrls.has(normalizeReadingStateUrl(item.url));
                                 return (
                                     <article
                                         key={item.id}
