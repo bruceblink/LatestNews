@@ -41,7 +41,7 @@ test("keeps reading history and saved states across source and history routes", 
     await expect(page.getByText(fixtureItem.title, { exact: true })).toBeVisible();
 });
 
-test("blocks unsafe remote and legacy reading links and falls back from invalid mobile URLs", async ({ page }) => {
+test("rejects unsafe remote refreshes, preserves valid items, and blocks legacy reading links", async ({ page }) => {
     const valid = { ...fixtureItem, mobileUrl: "file:///legacy-mobile" };
     const invalid = {
         ...fixtureItem,
@@ -49,7 +49,10 @@ test("blocks unsafe remote and legacy reading links and falls back from invalid 
         title: "Legacy unsafe article",
         url: "file:///legacy-article",
     };
-    await installReadingFlowMocks(page, [valid, invalid]);
+    const remoteItems: (typeof fixtureItem & { mobileUrl?: string })[] = [
+        { ...fixtureItem, mobileUrl: "https://example.test/articles/fixture-1" },
+    ];
+    await installReadingFlowMocks(page, remoteItems);
     await page.addInitScript((item) => {
         if (localStorage.getItem("reading-history")) return;
         localStorage.setItem(
@@ -69,10 +72,16 @@ test("blocks unsafe remote and legacy reading links and falls back from invalid 
     await page.goto("/source/hackernews");
     const safe = page.getByRole("link", { name: new RegExp(valid.title) });
     await expect(safe).toHaveAttribute("href", valid.url);
-    const blocked = page.locator("a[aria-disabled=true]").filter({ hasText: invalid.title });
-    await expect(blocked).toBeVisible();
-    await expect(blocked).not.toHaveAttribute("href", /.+/);
-    await blocked.click({ force: true });
+    // C4 rejects a malformed response as a whole; the previous valid item remains available.
+    remoteItems.splice(0, remoteItems.length, valid);
+    await page.getByRole("button", { name: "清缓存刷新", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("当前显示的内容已保留");
+    await expect(safe).toHaveAttribute("href", valid.url);
+    remoteItems.splice(0, remoteItems.length, invalid);
+    await page.getByRole("button", { name: "重试清缓存刷新", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("当前显示的内容已保留");
+    await expect(safe).toHaveAttribute("href", valid.url);
+    await expect(page.getByText(invalid.title, { exact: true })).toHaveCount(0);
     await page.goto("/history");
     const legacy = page.locator("a[aria-disabled=true]").filter({ hasText: invalid.title });
     await expect(legacy).toBeVisible();

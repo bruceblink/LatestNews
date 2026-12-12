@@ -211,6 +211,13 @@ function installHealthMocks(page: Page, options: { deferFirstProbe?: boolean; de
                             { id: "probe-result", title: "Probe result", url: "https://example.test/probe-result" },
                         ],
                     },
+                    meta: {
+                        generatedAt: Date.now(),
+                        sourceId: "hackernews",
+                        status: "success",
+                        itemCount: 1,
+                        unfilteredItemCount: 1,
+                    },
                     errors: [],
                 },
             });
