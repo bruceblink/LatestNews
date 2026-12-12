@@ -250,6 +250,8 @@ N5：只有真实独立升级需求或维护者、插件协议和宿主稳定性
 
 2026-12-12：C4 候选由 `b0078a5` 实现。原始条目只检查前 1000 项，独立记录截断计数，保留单条字段和最终 30 项限制；远端来源及 Feed 使用 25 MiB 流式字节预算及 15 秒超时，校验来源 ID、状态、条目和计数；Electron bridge 及浏览器快照复用共享结构校验。无效远端数据按 502 处理，符合原回退规则时使用可信本地来源，保留 4xx 错误语义。4 项失败回归先复现；Node 24.24.0、pnpm 12.21.0 下 127 个测试文件、735 项测试、lint、Node/Web/Electron typecheck、Node/Pages 构建、3 项 Chromium Feed resilience E2E 通过。构建跳过在线图标获取，保留 Vite native config 和本地 D1 提示；E2E 使用模拟来源响应。尚未验收真实 D1、真实上游、Electron 实机、Docker 运行或生产部署。C5 以本切片合并确认为准入条件。交付说明：原 Sprite 本地验收提交 `a341912` 与远端候选 `b0078a5` 的完整 Git tree SHA 均为 `2794ddb6d60cbd64a19c8b676a75afdcead92943`；因 Sprite 缺少推送认证，使用已授权的 GitHub 连接器重建远端提交，作者账户为 bruceblink，提交邮箱为 GitHub noreply。
 
+2026-12-13：PR #54 合并前复审，补齐来源健康探测 E2E 的 v1 元数据；阅读流程 E2E 验证非法远端主 URL 和 mobileUrl 均导致刷新失败、保留上次有效结果，且历史非法链接仍不可导航。Node 24.24.0、pnpm 12.21.0、Chromium 本地通过 configured-source-flow、health-actions、reading-flow 和 source-actions 共 15 项 E2E；两份修改的测试文件 ESLint 通过。仅调整测试契约和验收记录，未修改已验收运行时代码。远端工作流结果另行记录，不把本地 E2E 视为实机或生产验收。
+
 #### C1：Feed 与来源接口边界（P0）
 
 - 统一 Feed GET、来源 batch、单源 items 和文章 search 的字符串、数组、时间和数量规则。每个 selector 限制单值长度和数组数量，标题/描述限制输出长度。
