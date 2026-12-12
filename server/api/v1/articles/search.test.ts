@@ -101,4 +101,9 @@ describe("article search API", () => {
     it("rejects an empty query", async () => {
         expect((await app.request("/v1/articles/search?q=")).status).toBe(400);
     });
+
+    it("rejects empty and repeated query arrays", async () => {
+        expect((await app.request("/v1/articles/search?q[]=")).status).toBe(400);
+        expect((await app.request("/v1/articles/search?q=one&q=two")).status).toBe(400);
+    });
 });

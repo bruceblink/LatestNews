@@ -12,6 +12,7 @@ app.get("/api/v1/sources/:id/items", itemsHandler);
 
 describe("single-source item query boundaries", () => {
     beforeEach(() => {
+        readSource.mockClear();
         readSource.mockResolvedValue({
             id: "weibo",
             name: "Weibo",
@@ -42,5 +43,14 @@ describe("single-source item query boundaries", () => {
         const response = await app.request("/api/v1/sources/weibo/items?since=invalid");
 
         expect(response.status).toBe(400);
+        expect(readSource).not.toHaveBeenCalled();
+    });
+
+    it("rejects invalid limits before reading or refreshing the source", async () => {
+        readSource.mockClear();
+        const response = await app.request("/api/v1/sources/weibo/items?latest=true&limit=1.5");
+
+        expect(response.status).toBe(400);
+        expect(readSource).not.toHaveBeenCalled();
     });
 });

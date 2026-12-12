@@ -25,6 +25,7 @@ describe("source items helpers", () => {
         expect(normalizeSourceItemsLimit("20")).toBe(20);
         expect(normalizeSourceItemsLimit(200, 100)).toBe(100);
         expect(normalizeSourceItemsLimit("0")).toBeUndefined();
+        expect(normalizeSourceItemsLimit("1.5")).toBeUndefined();
         expect(normalizeSourceItemsLimit("bad")).toBeUndefined();
     });
 

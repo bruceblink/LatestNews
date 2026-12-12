@@ -58,6 +58,8 @@ describe("source batch API boundaries", () => {
         for (const body of [
             { source: ["weibo"], since: "invalid" },
             { source: ["weibo"], limit: "invalid" },
+            { source: ["weibo"], limit: "1.5" },
+            { source: ["weibo"], since: "x".repeat(129) },
         ]) {
             const response = await app.request("/api/v1/sources/batch", {
                 method: "POST",

@@ -16,19 +16,19 @@ import {
 
 const sourceItemsQuerySchema = z.object({
     clearCache: z
-        .union([z.string(), z.array(z.string()), z.boolean()])
+        .union([z.string().max(128), z.array(z.string().max(128)).max(1), z.boolean()])
         .optional()
         .transform((value) => (Array.isArray(value) ? value[0] : value)),
     latest: z
-        .union([z.string(), z.array(z.string()), z.boolean()])
+        .union([z.string().max(128), z.array(z.string().max(128)).max(1), z.boolean()])
         .optional()
         .transform((value) => (Array.isArray(value) ? value[0] : value)),
     limit: z
-        .union([z.string(), z.array(z.string()), z.number()])
+        .union([z.string().max(128), z.array(z.string().max(128)).max(1), z.number().finite()])
         .optional()
         .transform((value) => (Array.isArray(value) ? value[0] : value)),
     since: z
-        .union([z.string(), z.array(z.string()), z.number()])
+        .union([z.string().max(128), z.array(z.string().max(128)).max(1), z.number().finite()])
         .optional()
         .transform((value) => (Array.isArray(value) ? value[0] : value)),
 });
@@ -64,12 +64,6 @@ async function getSourceItemsResponse(
     event: H3Event
 ): Promise<SourceItemsResponse> {
     const now = Date.now();
-    const response = await readSource(
-        id,
-        isLatestRequest(query.latest),
-        isSourceItemsClearCacheRequest(query.clearCache),
-        event
-    );
     const since = parseSourceItemsSince(query.since);
     if (query.since !== undefined && since === undefined) {
         throw createError({ statusCode: 400, message: "Invalid source items since value" });
@@ -78,6 +72,12 @@ async function getSourceItemsResponse(
     if (query.limit !== undefined && limit === undefined) {
         throw createError({ statusCode: 400, message: "Invalid source items limit" });
     }
+    const response = await readSource(
+        id,
+        isLatestRequest(query.latest),
+        isSourceItemsClearCacheRequest(query.clearCache),
+        event
+    );
     const items = filterSourceItems(response.items, { since, limit });
 
     return {

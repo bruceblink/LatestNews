@@ -1,29 +1,56 @@
 import type { SourceBatchPayload } from "@shared/source-api";
 
 import { z } from "zod";
+import { parseSourceItemsSince, normalizeSourceItemsLimit } from "@shared/source-items";
 
-const stringOrArraySchema = z.union([z.string(), z.array(z.string())]);
+const MAX_SELECTOR_LENGTH = 128;
+const MAX_SELECTOR_COUNT = 100;
+const MAX_FEED_TEXT_LENGTH = 500;
+const selectorValueSchema = z.string().trim().max(MAX_SELECTOR_LENGTH);
+const stringOrArraySchema = z.union([selectorValueSchema, z.array(selectorValueSchema).max(MAX_SELECTOR_COUNT)]);
+const textSchema = z.union([
+    z.string().trim().max(MAX_FEED_TEXT_LENGTH),
+    z.array(z.string().trim().max(MAX_FEED_TEXT_LENGTH)).max(1),
+]);
+const singleValueSchema = z.union([
+    z.string().trim().max(MAX_SELECTOR_LENGTH),
+    z.number().finite(),
+    z.array(z.union([z.string().trim().max(MAX_SELECTOR_LENGTH), z.number().finite()])).max(1),
+]);
 
 export const sourceFeedQuerySchema = z.object({
     column: stringOrArraySchema.optional(),
-    description: stringOrArraySchema.optional(),
-    limit: z.union([z.string(), z.array(z.string()), z.number()]).optional(),
-    maxItems: z.union([z.string(), z.array(z.string()), z.number()]).optional(),
+    description: textSchema.optional(),
+    limit: singleValueSchema.optional(),
+    maxItems: singleValueSchema.optional(),
     q: stringOrArraySchema.optional(),
-    since: z.union([z.string(), z.array(z.string()), z.number()]).optional(),
+    since: singleValueSchema.optional(),
     source: stringOrArraySchema.optional(),
-    title: stringOrArraySchema.optional(),
+    title: textSchema.optional(),
     type: stringOrArraySchema.optional(),
 });
 
 export function createSourceFeedPayload(query: z.infer<typeof sourceFeedQuerySchema>): SourceBatchPayload {
+    const limitValue = normalizeSingleValue(query.limit);
+    const sinceValue = normalizeSingleValue(query.since);
     return {
         column: normalizeOneOrMany(query.column),
-        limit: normalizeSingleValue(query.limit),
-        since: normalizeSingleValue(query.since),
+        ...(limitValue === undefined ? {} : { limit: normalizeSourceItemsLimit(limitValue) }),
+        ...(sinceValue === undefined ? {} : { since: parseSourceItemsSince(sinceValue) ?? undefined }),
         source: normalizeOneOrMany(query.source ?? query.q),
         type: normalizeOneOrMany(query.type),
     };
+}
+
+export function validateSourceFeedQuery(query: z.infer<typeof sourceFeedQuerySchema>) {
+    const limit = normalizeSingleValue(query.limit);
+    const since = normalizeSingleValue(query.since);
+    const maxItems = normalizeSingleValue(query.maxItems);
+    return (
+        (limit === undefined || normalizeSourceItemsLimit(limit) !== undefined) &&
+        (since === undefined || parseSourceItemsSince(since) !== undefined) &&
+        (maxItems === undefined || normalizePositiveInteger(maxItems, 100) !== undefined)
+    );
 }
 
 export function getFeedTitle(query: z.infer<typeof sourceFeedQuerySchema>) {
@@ -58,7 +85,7 @@ function normalizeSingleText(value: string | string[] | undefined) {
     return value;
 }
 
-function normalizeSingleValue(value: string | string[] | number | undefined) {
+function normalizeSingleValue(value: string | number | Array<string | number> | undefined) {
     if (Array.isArray(value)) return value[0];
     return value;
 }
@@ -68,11 +95,11 @@ function normalizeStringArray(value: string | string[] | undefined) {
     return (Array.isArray(value) ? value : [value]).map((item) => item.trim()).filter(Boolean);
 }
 
-function normalizePositiveInteger(value: string | string[] | number | undefined, max: number) {
+function normalizePositiveInteger(value: string | number | Array<string | number> | undefined, max: number) {
     const normalized = normalizeSingleValue(value);
     if (normalized === undefined || normalized === "") return undefined;
 
     const parsed = Number(normalized);
-    if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+    if (!Number.isInteger(parsed) || parsed <= 0) return undefined;
     return Math.min(Math.floor(parsed), max);
 }

@@ -7,25 +7,36 @@ import { getQuery, createError, defineEventHandler } from "h3";
 
 import { getCacheTable } from "../../../database/cache";
 
+const queryTextSchema = z.string().trim().min(1).max(256);
 const articleSearchQuerySchema = z.object({
-    q: z.union([z.string(), z.array(z.string())]).transform((value) => (Array.isArray(value) ? value[0] : value)),
+    q: z
+        .union([queryTextSchema, z.array(queryTextSchema).max(1)])
+        .transform((value) => (Array.isArray(value) ? value[0] : value)),
     source: z
-        .union([z.string(), z.array(z.string())])
+        .union([z.string().trim().max(128), z.array(z.string().trim().max(128)).max(1)])
         .optional()
         .transform((value) => (Array.isArray(value) ? value[0] : value)),
     since: z
-        .union([z.string(), z.number(), z.array(z.union([z.string(), z.number()]))])
+        .union([
+            z.string().trim().max(128),
+            z.number().finite(),
+            z.array(z.union([z.string().trim().max(128), z.number().finite()])).max(1),
+        ])
         .optional()
         .transform((value) => (Array.isArray(value) ? value[0] : value)),
     limit: z
-        .union([z.string(), z.number(), z.array(z.union([z.string(), z.number()]))])
+        .union([
+            z.string().trim().max(128),
+            z.number().finite(),
+            z.array(z.union([z.string().trim().max(128), z.number().finite()])).max(1),
+        ])
         .optional()
         .transform((value) => (Array.isArray(value) ? value[0] : value)),
 });
 
 export default defineEventHandler(async (event): Promise<ArticleSearchResponse> => {
     const parsed = articleSearchQuerySchema.safeParse(getQuery(event));
-    if (!parsed.success || !parsed.data.q.trim() || parsed.data.q.trim().length > 256) {
+    if (!parsed.success) {
         throw createError({ statusCode: 400, message: "Article search requires q between 1 and 256 characters." });
     }
 

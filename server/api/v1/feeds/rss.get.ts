@@ -11,6 +11,7 @@ import {
     sourceFeedQuerySchema,
     hasSourceFeedSelector,
     createSourceFeedPayload,
+    validateSourceFeedQuery,
 } from "../../../utils/source-feed-query";
 
 export default defineEventHandler(async (event) => {
@@ -21,6 +22,9 @@ export default defineEventHandler(async (event) => {
                 statusCode: 400,
                 message: "Invalid RSS feed query",
             });
+        }
+        if (!validateSourceFeedQuery(parsedQuery.data)) {
+            throw createError({ statusCode: 400, message: "Invalid RSS feed parameters" });
         }
 
         const payload = createSourceFeedPayload(parsedQuery.data);

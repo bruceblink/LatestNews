@@ -30,7 +30,7 @@ export function normalizeSourceItemsLimit(value: string | number | undefined, ma
     if (value === undefined || value === "") return undefined;
 
     const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
+    if (!Number.isInteger(parsed) || parsed <= 0) return undefined;
     return Math.min(Math.floor(parsed), max);
 }
 
