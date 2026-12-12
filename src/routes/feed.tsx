@@ -24,8 +24,8 @@ import { useReadingState } from "~/hooks/useReadingState";
 import { getUnifiedFeedCacheKey } from "@shared/source-api";
 import { fetchUnifiedFeed } from "~/services/source.service";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { memo, useMemo, useState, useEffect, useCallback } from "react";
 import { ReadingStateActions } from "~/components/reading/ReadingStateActions";
+import { memo, useRef, useMemo, useState, useEffect, useCallback } from "react";
 import {
     readOnlineFeedSnapshot,
     saveOfflineFeedSnapshot,
@@ -116,11 +116,14 @@ function FeedPage() {
     );
     const offlineSnapshot = savedSnapshot.snapshot;
     const onlineSnapshot = useMemo(() => readOnlineFeedSnapshot(offlineSnapshotPayload), [offlineSnapshotPayload]);
+    const latestFeedRequest = useRef(false);
     const { data, dataUpdatedAt, isFetching, isError, refetch } = useQuery({
         queryKey: getUnifiedFeedCacheKey(payload),
         queryFn: async ({ queryKey }) => {
             const currentSince = getSinceValue(since);
-            const response = await fetchUnifiedFeed({ sources, ...(currentSince && { since: currentSince }) });
+            const latest = latestFeedRequest.current;
+            latestFeedRequest.current = false;
+            const response = await fetchUnifiedFeed({ sources, ...(currentSince && { since: currentSince }) }, latest);
             const previous = queryClient.getQueryData<SourceBatchResponse>(queryKey);
             const historical = previous ?? offlineSnapshot?.response;
             const display = mergeFeedHistory(response, historical);
@@ -140,6 +143,10 @@ function FeedPage() {
         staleTime: 1000 * 60 * 2,
         retry: false,
     });
+    const refreshFeed = useCallback(() => {
+        latestFeedRequest.current = true;
+        return refetch();
+    }, [refetch]);
 
     const isOfflineSnapshotActive = !data && Boolean(offlineSnapshot);
     const isReloadSnapshot = Boolean(onlineSnapshot && dataUpdatedAt === onlineSnapshot.savedAt);
@@ -259,7 +266,7 @@ function FeedPage() {
                             className="feed-refresh inline-flex items-center gap-2 rounded-full bg-zinc-200/75 px-3 py-1.5 text-sm text-zinc-700 transition-all hover:bg-zinc-300/80 dark:bg-zinc-800/65 dark:text-zinc-300 dark:hover:bg-zinc-700/75"
                             disabled={isFetching}
                             aria-busy={isFetching}
-                            onClick={() => void refetch()}
+                            onClick={() => void refreshFeed()}
                         >
                             <span
                                 className={clsx(

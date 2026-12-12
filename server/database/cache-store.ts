@@ -5,6 +5,7 @@ import type { TopicEvent } from "@shared/news-insights";
 import { randomUUID } from "node:crypto";
 import { describeSourceError } from "@shared/source-error";
 import { filterSafeNewsItemLinks } from "@shared/news-url-policy";
+import { normalizeNewsItemsWithQuality } from "@shared/news-item-schema";
 
 import { logger } from "../utils/logger";
 import { ArticleIndex } from "./article-index";
@@ -37,6 +38,7 @@ export class Cache {
     private maintenanceAvailable = false;
     private replayTail: Promise<void> = Promise.resolve();
     private readonly activeWrites = new Map<string, { payload: string; promise: Promise<void> }>();
+    private lastObservedWriteAt = 0;
     private maintenanceScheduled = false;
     constructor(
         db: Database,
@@ -156,9 +158,12 @@ export class Cache {
             await active.promise;
             return;
         }
-        // Many callers can share one source collection result. Coalesce only identical
-        // in-flight writes, not a later observation or an intervening different payload.
-        const promise = this.writeSnapshot(key, payload);
+        const observedAt = this.nextObservedWriteAt();
+        // 同一来源的不同观察按调用顺序写入，避免旧结果覆盖新结果。
+        const previous = active?.promise;
+        const promise = (previous ? previous.catch(() => undefined) : Promise.resolve()).then(() =>
+            this.writeSnapshot(key, payload, observedAt)
+        );
         this.activeWrites.set(key, { payload, promise });
         try {
             await promise;
@@ -167,19 +172,20 @@ export class Cache {
         }
     }
 
-    private async writeSnapshot(key: string, payload: string) {
-        const now = Date.now();
+    private async writeSnapshot(key: string, payload: string, observedAt: number) {
         const cacheSql = `INSERT INTO cache (id,data,updated) VALUES (?,?,?)
-            ON CONFLICT(id) DO UPDATE SET data=excluded.data,updated=max(cache.updated+1,excluded.updated)`;
+            ON CONFLICT(id) DO UPDATE SET
+                data=CASE WHEN excluded.updated >= COALESCE(cache.updated,0) THEN excluded.data ELSE cache.data END,
+                updated=CASE WHEN excluded.updated >= COALESCE(cache.updated,0) THEN max(COALESCE(cache.updated,0)+1,excluded.updated) ELSE cache.updated END`;
         if (this.recoveryAvailable && this.articleIndex) {
             const id = randomUUID();
             await measureBenchmarkPhase("cache.commit", async () => {
                 try {
                     await executeArticleBatch(this.db, [
-                        { sql: cacheSql, params: [key, payload, now] },
+                        { sql: cacheSql, params: [key, payload, observedAt] },
                         {
-                            sql: "INSERT INTO article_ingest_pending(id,source_id,payload,observed_at) SELECT ?,id,data,updated FROM cache WHERE id=?",
-                            params: [id, key],
+                            sql: "INSERT INTO article_ingest_pending(id,source_id,payload,observed_at) SELECT ?,id,data,updated FROM cache WHERE id=? AND data=? AND updated>=?",
+                            params: [id, key, payload, observedAt],
                         },
                     ]);
                 } catch (error) {
@@ -189,7 +195,7 @@ export class Cache {
                         "Could not journal source cache; retaining cache-only write.",
                         describeSourceError(error)
                     );
-                    const result = await this.db.prepare(cacheSql).run(key, payload, now);
+                    const result = await this.db.prepare(cacheSql).run(key, payload, observedAt);
                     if (!result.success) throw new Error("News cache write failed.");
                 }
             });
@@ -201,7 +207,7 @@ export class Cache {
             } else await this.maintainArticleIndex(2, id);
         } else {
             const result = await measureBenchmarkPhase("cache.commit", () =>
-                this.db.prepare(cacheSql).run(key, payload, now)
+                this.db.prepare(cacheSql).run(key, payload, observedAt)
             );
             if (!result.success) throw new Error("News cache write failed.");
             // Do not write an unprobed or pre-migration index.
@@ -481,11 +487,13 @@ export class Cache {
             const row = (await this.db.prepare("SELECT id, data, updated FROM cache WHERE id = ?").get(key)) as
                 CacheRow | undefined;
             if (row) {
+                const items = readCachedItems(row.data);
+                if (!items) return undefined;
                 logger.success(`get ${key} cache`);
                 return {
                     id: row.id,
                     updated: row.updated,
-                    items: filterSafeNewsItemLinks(JSON.parse(row.data) as NewsItem[]),
+                    items,
                 };
             }
             return undefined;
@@ -517,11 +525,10 @@ export class Cache {
              */
             if (rows?.length) {
                 logger.success("get entire (...) cache");
-                return rows.map((row) => ({
-                    id: row.id,
-                    updated: row.updated,
-                    items: filterSafeNewsItemLinks(JSON.parse(row.data) as NewsItem[]),
-                }));
+                return rows.flatMap((row) => {
+                    const items = readCachedItems(row.data);
+                    return items ? [{ id: row.id, updated: row.updated, items }] : [];
+                });
             } else {
                 return [];
             }
@@ -530,5 +537,22 @@ export class Cache {
 
     async delete(key: string) {
         return await this.db.prepare("DELETE FROM cache WHERE id = ?").run(key);
+    }
+
+    private nextObservedWriteAt() {
+        const now = Date.now();
+        this.lastObservedWriteAt = Math.max(now, this.lastObservedWriteAt + 1);
+        return this.lastObservedWriteAt;
+    }
+}
+
+function readCachedItems(data: string): NewsItem[] | undefined {
+    try {
+        const parsed: unknown = JSON.parse(data);
+        if (!Array.isArray(parsed)) return undefined;
+        const normalized = normalizeNewsItemsWithQuality(parsed).items;
+        return parsed.length > 0 && normalized.length === 0 ? undefined : normalized;
+    } catch {
+        return undefined;
     }
 }

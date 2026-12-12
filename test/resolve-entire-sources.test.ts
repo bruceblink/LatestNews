@@ -142,6 +142,56 @@ describe("resolveEntireSources", () => {
         });
     });
 
+    it("refreshes stale cached sources in the background for cache-first reads", async () => {
+        const fetchMissing = vi.fn(async (id: SourceID) => [
+            { ...createResponseItems(id)[0], title: `${id} refreshed` },
+        ]);
+        const background: Promise<unknown>[] = [];
+        const result = await resolveEntireSources({
+            sourceIds: ["weibo"],
+            cacheEntries: [
+                {
+                    id: "weibo" as SourceID,
+                    items: createResponseItems("weibo" as SourceID),
+                    updated: NOW - TTL - 1,
+                },
+            ],
+            fetchMissing,
+            saveCache: async () => undefined,
+            now: NOW,
+            preferCached: true,
+            background: (pending) => background.push(pending),
+        });
+
+        expect(fetchMissing).toHaveBeenCalledWith("weibo", expect.any(AbortSignal));
+        expect(result[0]).toMatchObject({ status: "success", items: [{ title: "weibo refreshed" }] });
+        await Promise.all(background);
+    });
+
+    it("keeps stale cache and reports an error when an explicit refresh fails", async () => {
+        const onFetchError = vi.fn();
+        const result = await resolveEntireSources({
+            sourceIds: ["weibo"],
+            cacheEntries: [
+                {
+                    id: "weibo" as SourceID,
+                    items: createResponseItems("weibo" as SourceID),
+                    updated: NOW - TTL - 1,
+                },
+            ],
+            fetchMissing: async () => {
+                throw new Error("refresh failed");
+            },
+            saveCache: async () => undefined,
+            now: NOW,
+            latest: true,
+            onFetchError,
+        });
+
+        expect(result[0]).toMatchObject({ status: "stale-cache", items: createResponseItems("weibo") });
+        expect(onFetchError).toHaveBeenCalledWith(expect.any(Error), "weibo");
+    });
+
     it("returns cache and fast results after 200 ms while remaining collectors keep working", async () => {
         vi.useFakeTimers();
         try {

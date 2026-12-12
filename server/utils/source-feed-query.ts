@@ -12,6 +12,7 @@ const textSchema = z.union([
     z.string().trim().max(MAX_FEED_TEXT_LENGTH),
     z.array(z.string().trim().max(MAX_FEED_TEXT_LENGTH)).max(1),
 ]);
+const latestSchema = z.union([z.literal("true"), z.literal("false"), z.boolean()]);
 const singleValueSchema = z.union([
     z.string().trim().max(MAX_SELECTOR_LENGTH),
     z.number().finite(),
@@ -22,6 +23,7 @@ export const sourceFeedQuerySchema = z.object({
     column: stringOrArraySchema.optional(),
     description: textSchema.optional(),
     limit: singleValueSchema.optional(),
+    latest: latestSchema.optional(),
     maxItems: singleValueSchema.optional(),
     q: stringOrArraySchema.optional(),
     since: singleValueSchema.optional(),
@@ -37,6 +39,7 @@ export function createSourceFeedPayload(query: z.infer<typeof sourceFeedQuerySch
         column: normalizeOneOrMany(query.column),
         ...(limitValue === undefined ? {} : { limit: normalizeSourceItemsLimit(limitValue) }),
         ...(sinceValue === undefined ? {} : { since: parseSourceItemsSince(sinceValue) ?? undefined }),
+        ...(isLatestQuery(query.latest) ? { latest: true } : {}),
         source: normalizeOneOrMany(query.source ?? query.q),
         type: normalizeOneOrMany(query.type),
     };
@@ -102,4 +105,8 @@ function normalizePositiveInteger(value: string | number | Array<string | number
     const parsed = Number(normalized);
     if (!Number.isInteger(parsed) || parsed <= 0) return undefined;
     return Math.min(Math.floor(parsed), max);
+}
+
+function isLatestQuery(value: z.infer<typeof latestSchema> | undefined) {
+    return value === true || value === "true";
 }

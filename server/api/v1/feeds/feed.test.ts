@@ -66,11 +66,11 @@ describe("feed API query boundaries", () => {
     });
 
     it("normalizes valid Feed filter values before source collection", async () => {
-        const response = await jsonApp.request("/api/v1/feeds/json?source=weibo&since=1797004800&limit=1");
+        const response = await jsonApp.request("/api/v1/feeds/json?source=weibo&since=1797004800&limit=1&latest=true");
 
         expect(response.status).toBe(200);
         expect(resolveSourceBatchPayload).toHaveBeenCalledWith(
-            { source: "weibo", since: 1797004800000, limit: 1 },
+            { source: "weibo", since: 1797004800000, limit: 1, latest: true },
             expect.any(Object)
         );
     });

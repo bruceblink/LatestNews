@@ -199,4 +199,72 @@ describe("cache database availability", () => {
             await database.dispose();
         }
     });
+
+    it("normalizes legacy cache rows and ignores malformed or entirely invalid snapshots", async () => {
+        const database = createDatabase(sqliteConnector({ name: ":memory:" }));
+        try {
+            const { Cache } = await import("./cache");
+            const cache = new Cache(database);
+            await cache.init();
+            const valid = { id: "valid", title: "Valid", url: "https://example.test/valid" };
+            const invalid = { id: "invalid", url: "https://example.test/invalid" };
+            const malformed = "{not-json";
+            const invalidPayload = JSON.stringify([invalid]);
+            const mixedPayload = JSON.stringify([invalid, valid]);
+            await database.prepare("INSERT INTO cache (id, data, updated) VALUES (?, ?, ?)").run("bad", malformed, 1);
+            await database
+                .prepare("INSERT INTO cache (id, data, updated) VALUES (?, ?, ?)")
+                .run("invalid", invalidPayload, 2);
+            await database
+                .prepare("INSERT INTO cache (id, data, updated) VALUES (?, ?, ?)")
+                .run("mixed", mixedPayload, 3);
+
+            await expect(cache.get("bad")).resolves.toBeUndefined();
+            await expect(cache.get("invalid")).resolves.toBeUndefined();
+            await expect(cache.get("mixed")).resolves.toMatchObject({ items: [valid] });
+            expect(await cache.getEntire(["bad", "invalid", "mixed"])).toEqual([
+                expect.objectContaining({ id: "mixed", items: [valid] }),
+            ]);
+            expect(await database.prepare("SELECT data FROM cache WHERE id = ?").get("mixed")).toEqual({
+                data: mixedPayload,
+            });
+        } finally {
+            await database.dispose();
+        }
+    });
+
+    it("serializes different payloads for the same cache key", async () => {
+        const database = createDatabase(sqliteConnector({ name: ":memory:" }));
+        try {
+            const { Cache } = await import("./cache");
+            const cache = new Cache(database);
+            await cache.init();
+            const original = (cache as unknown as { writeSnapshot: (...args: unknown[]) => Promise<void> })
+                .writeSnapshot;
+            const firstStarted = Promise.withResolvers<void>();
+            const unblock = Promise.withResolvers<void>();
+            let calls = 0;
+            vi.spyOn(cache as never, "writeSnapshot" as never).mockImplementation(async (...args: unknown[]) => {
+                calls += 1;
+                if (calls === 1) {
+                    firstStarted.resolve();
+                    await unblock.promise;
+                }
+                await original.apply(cache, args);
+            });
+
+            const first = cache.set("weibo", [{ id: "old", title: "Old", url: "https://example.test/old" }]);
+            await firstStarted.promise;
+            const second = cache.set("weibo", [{ id: "new", title: "New", url: "https://example.test/new" }]);
+            await Promise.resolve();
+            expect(calls).toBe(1);
+            unblock.resolve();
+            await Promise.all([first, second]);
+            expect((await cache.get("weibo"))?.items).toEqual([
+                { id: "new", title: "New", url: "https://example.test/new" },
+            ]);
+        } finally {
+            await database.dispose();
+        }
+    });
 });

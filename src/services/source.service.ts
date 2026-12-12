@@ -123,10 +123,11 @@ export function fetchSourceBatchV1(payload: SourceBatchPayload): Promise<SourceB
     return fetchDesktopSourceBatch(payload);
 }
 
-export function fetchUnifiedFeed(payload: UnifiedFeedPayload): Promise<SourceBatchResponse> {
+export function fetchUnifiedFeed(payload: UnifiedFeedPayload, latest = false): Promise<SourceBatchResponse> {
     return fetchSourceBatchV1({
         sources: payload.sources,
         ...(payload.since && { since: payload.since }),
+        ...(latest && { latest: true }),
     });
 }
 
@@ -159,7 +160,7 @@ async function fetchDesktopSourceBatch(payload: SourceBatchPayload): Promise<Sou
         return fetchRemoteSourceBatch(payload);
     }
 
-    const envelope = await fetchDesktopEntireSources(selection.sourceIds, bridge, remoteConfig);
+    const envelope = await fetchDesktopEntireSources(selection.sourceIds, bridge, remoteConfig, payload.latest);
     const validationErrors: SourceApiError[] = [
         ...selection.invalidSourceIds.map((sourceId) => ({ sourceId, message: "Invalid source id" })),
         ...selection.filterErrors,
@@ -179,7 +180,8 @@ async function fetchDesktopSourceBatch(payload: SourceBatchPayload): Promise<Sou
 async function fetchDesktopEntireSources(
     sources: SourceID[],
     bridge: NonNullable<Window["latestNewsDesktop"]>,
-    remoteConfig: DesktopNewsApiRuntimeSettings
+    remoteConfig: DesktopNewsApiRuntimeSettings,
+    latest = false
 ): Promise<EntireSourcesResponse> {
     // Remote data wins when available. Only omitted sources with a trusted local package
     // are collected locally, so one unavailable source does not discard the other results.
@@ -191,7 +193,10 @@ async function fetchDesktopEntireSources(
 
     if (remoteConfigured && uniqueSourceIds.length > 0) {
         try {
-            remoteEnvelope = await fetchRemoteSourceBatch({ sources: uniqueSourceIds });
+            remoteEnvelope = await fetchRemoteSourceBatch({
+                sources: uniqueSourceIds,
+                ...(latest && { latest: true }),
+            });
         } catch (error) {
             if (!shouldFallbackToLocal(error)) throw error;
             errors.push({ message: "Remote API request failed; local collection was used where available." });
@@ -206,7 +211,7 @@ async function fetchDesktopEntireSources(
     );
     await Promise.all(
         fallbackSourceIds.map(async (sourceId) => {
-            const response = await fetchDesktopLocalSource(bridge, sourceId);
+            const response = await fetchDesktopLocalSource(bridge, sourceId, latest);
             if (response) localResponses.set(sourceId, response);
             else localFailures.add(sourceId);
         })

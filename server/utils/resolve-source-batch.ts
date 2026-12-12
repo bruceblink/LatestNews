@@ -19,6 +19,7 @@ interface ResolveSourceBatchPayloadOptions {
     signal?: AbortSignal;
     background?: (pending: Promise<unknown>) => void;
     preferCached?: boolean;
+    latest?: boolean;
 }
 
 export async function resolveSourceBatchPayload(
@@ -30,6 +31,7 @@ export async function resolveSourceBatchPayload(
         signal,
         background,
         preferCached,
+        latest = payload.latest ?? false,
     }: ResolveSourceBatchPayloadOptions = {}
 ): Promise<SourceBatchResponse> {
     const selected = resolveSourceBatchSelection(payload);
@@ -60,6 +62,7 @@ export async function resolveSourceBatchPayload(
         now,
         background,
         preferCached,
+        latest,
         onFetchError: (error, id) => logger.error(`fetch ${id} ${logPrefix} failed`, describeSourceError(error)),
         onCacheError: (error, id) =>
             logger.warn(`Could not save ${id} ${logPrefix} cache.`, describeSourceError(error)),

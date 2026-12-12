@@ -15,6 +15,7 @@ describe("source feed query", () => {
         const parsed = sourceFeedQuerySchema.parse({
             column: ["finance", "tech"],
             limit: "10",
+            latest: "true",
             q: "weibo",
             since: "2026-07-05T08:00:00.000Z",
             title: "Custom Feed",
@@ -24,6 +25,7 @@ describe("source feed query", () => {
         expect(createSourceFeedPayload(parsed)).toEqual({
             column: ["finance", "tech"],
             limit: 10,
+            latest: true,
             since: 1783238400000,
             source: "weibo",
             type: "hottest",

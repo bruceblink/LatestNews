@@ -41,6 +41,7 @@ export interface SourceBatchPayload {
     type?: string | string[];
     limit?: number | string;
     since?: number | string;
+    latest?: boolean;
 }
 
 export interface NewsInsightsPayload {

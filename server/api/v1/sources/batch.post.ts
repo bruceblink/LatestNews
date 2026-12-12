@@ -14,6 +14,7 @@ const sourceBatchSchema = z.object({
     column: stringOrArraySchema.optional(),
     limit: z.union([z.string().max(128), z.number().finite()]).optional(),
     since: z.union([z.string().max(128), z.number().finite()]).optional(),
+    latest: z.boolean().optional(),
     source: stringOrArraySchema.optional(),
     sources: z.array(selectorValueSchema).max(100).optional(),
     type: stringOrArraySchema.optional(),

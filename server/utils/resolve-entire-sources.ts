@@ -26,6 +26,7 @@ interface ResolveEntireSourcesOptions {
     now: number;
     batchTimeoutMs?: number;
     preferCached?: boolean;
+    latest?: boolean;
     background?: (pending: Promise<unknown>) => void;
     onFetchError?: (error: unknown, id: SourceID) => void;
     onCacheError?: (error: unknown, id: SourceID) => void;
@@ -44,6 +45,7 @@ export async function resolveEntireSources({
     now,
     batchTimeoutMs = sourceReadTimeoutMs,
     preferCached = false,
+    latest = false,
     background,
     onFetchError,
     onCacheError,
@@ -65,12 +67,19 @@ export async function resolveEntireSources({
     }
 
     const missingIds = sourceIds.filter((id) => !cachedResponses.has(id));
-    if (missingIds.length) {
+    const refreshIds = latest
+        ? sourceIds.filter((id) => cachedResponses.has(id))
+        : preferCached && background
+          ? sourceIds.filter((id) => cachedResponses.get(id)?.status === "stale-cache")
+          : [];
+    const fetchIds = [...new Set([...missingIds, ...refreshIds])];
+    if (fetchIds.length) {
         if (!Number.isFinite(batchTimeoutMs) || batchTimeoutMs < 1) {
             throw new RangeError("batchTimeoutMs must be a positive number.");
         }
         // Warm interactive reads let fast sources join the response without waiting on the slowest one.
         const limitedByCache =
+            !latest &&
             preferCached &&
             background !== undefined &&
             batchTimeoutMs > cachedBatchGraceMs &&
@@ -83,7 +92,7 @@ export async function resolveEntireSources({
         const onAbort = () => controller.abort();
         signal?.addEventListener("abort", onAbort, { once: true });
         if (signal?.aborted) controller.abort();
-        const tasks = missingIds.map((id) =>
+        const tasks = fetchIds.map((id) =>
             (async () => {
                 // Each source listens on its own signal, even for a large batch.
                 const items = (await fetchMissing(id, AbortSignal.any([controller.signal]))).slice(0, 30);
@@ -117,16 +126,17 @@ export async function resolveEntireSources({
             if (timeoutTimer) clearTimeout(timeoutTimer);
             signal?.removeEventListener("abort", onAbort);
         }
-        if (states.size < missingIds.length) {
+        if (states.size < fetchIds.length) {
             if (background) background(pending);
             else controller.abort();
         }
 
-        for (const id of missingIds) {
+        for (const id of fetchIds) {
             const state = states.get(id);
             if (!state) {
                 // A source still collecting for the cache is pending.
-                if (!background && !signal?.aborted) onFetchError?.(new SourceBatchTimeoutError(waitMs), id);
+                if ((!background || latest) && !signal?.aborted)
+                    onFetchError?.(new SourceBatchTimeoutError(waitMs), id);
             } else if (state.status === "fulfilled") {
                 cachedResponses.set(state.value.id, state.value);
             } else if (!signal?.aborted && !isCancellationError(state.reason)) {
