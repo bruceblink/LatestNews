@@ -26,7 +26,7 @@ class FakeGitHub:
         self.remote_assets = []
         self.calls = []
         self.enabled = True
-        self.docker = 'cancelled'
+        self.docker = 'success'
         self.bad_job = None
         self.artifact_error = None
         self.wrong_source = False
@@ -70,7 +70,7 @@ class FakeGitHub:
     def list(self, endpoint, key):
         if key == 'jobs':
             return [{'name': n, 'status': 'completed', 'conclusion': 'failure' if self.bad_job == n else 'success'}
-                    for n in r.REQUIRED_JOBS] + [{'name': r.DOCKER_JOB, 'conclusion': self.docker}]
+                    for n in r.REQUIRED_JOBS] + [{'name': r.DOCKER_JOB, 'status': 'completed', 'conclusion': self.docker}]
         artifacts = []
         for index, name in enumerate(sorted(r.expected_artifacts(TAG)), start=1):
             import hashlib
@@ -159,7 +159,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_lightweight_tag(self):
         self.tag()
-        self.assertEqual(self.preflight(), (self.commit, 'not-verified'))
+        self.assertEqual(self.preflight(), (self.commit, 'success'))
 
     def test_annotated_tag_is_peeled(self):
         self.tag(annotated=True)
@@ -194,17 +194,18 @@ class ReleaseTests(unittest.TestCase):
                     self.preflight()
         self.assert_no_writes()
 
-    def test_recovery_downloads_exact_six_archives_and_verifies_bytes(self):
+    def test_recovery_downloads_exact_seven_archives_and_verifies_bytes(self):
         self.tag()
         r.recover(self.api, TAG, self.commit, RUN, Path('recovered-desktop'), Path('recovered-web'))
         self.assertEqual(len(list(Path('recovered-desktop').iterdir())), 5)
         self.assertEqual(Path('recovered-web/fixture.txt').read_text(), f'web-{TAG}')
+        self.assertEqual(Path('docker-proof/fixture.txt').read_text(), f'docker-proof-{TAG}')
         self.assert_no_writes()
 
     def test_docker_build_record_artifact_is_ignored(self):
         self.tag()
         self.api.extra_docker_build_record = True
-        self.assertEqual(self.preflight(), (self.commit, 'not-verified'))
+        self.assertEqual(self.preflight(), (self.commit, 'success'))
         r.recover(self.api, TAG, self.commit, RUN, Path('recovered-desktop'), Path('recovered-web'))
         self.assertEqual(len(list(Path('recovered-desktop').iterdir())), 5)
         self.assert_no_writes()
@@ -244,10 +245,18 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(r.ReleaseError, 'one attempt'):
             self.preflight()
 
-    def test_manual_dispatch_source_uses_verified_release_tag(self):
+    def test_manual_dispatch_source_is_rejected(self):
         self.tag()
         self.api.manual_source = True
-        self.assertEqual(self.preflight(), (self.commit, 'not-verified'))
+        with self.assertRaisesRegex(r.ReleaseError, 'Source run must originate'):
+            self.preflight()
+
+    def test_failed_docker_verification_blocks_recovery(self):
+        self.tag()
+        self.api.docker = 'failure'
+        with self.assertRaisesRegex(r.ReleaseError, 'Docker verification job'):
+            self.preflight()
+        self.assert_no_writes()
 
     def test_immutable_setting_disabled(self):
         self.tag()

@@ -32,6 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     outputs:
       commit: ${{ steps.tag.outputs.commit }}
       created: ${{ steps.tag.outputs.created }}
@@ -45,13 +46,19 @@ jobs:
       - name: Create or reuse remote tag
         id: tag
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TAG_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG_TOKEN: ${{ secrets.RELEASE_TAG_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
         run: |
           set -euo pipefail
+          python3 -m unittest discover -s tests -p test_prepare_release_tag.py
           python3 scripts/prepare_release_tag.py "$RELEASE_TAG"
+          if grep -qx 'created=false' "$GITHUB_OUTPUT" && [ -z "$SOURCE_RUN_ID" ]; then
+            echo "Existing tag: use the original successful build run for publishing-only recovery" >&2
+            exit 1
+          fi
 
   release-context:
     needs: prepare-tag
@@ -89,11 +96,13 @@ jobs:
           SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
           RELEASE_REF: refs/tags/${{ env.RELEASE_TAG }}
           RELEASE_WORKFLOW_SHA: ${{ needs.prepare-tag.outputs.commit || github.sha }}
-        run: python3 scripts/immutable_release.py preflight
+        run: |
+          python3 scripts/prepare_release_tag.py --check-ci "$RELEASE_TAG"
+          python3 scripts/immutable_release.py preflight
 
   verify:
     needs: release-context
-    if: ${{ always() && (github.event_name == 'push' || inputs.artifact_run_id == '') }}
+    if: ${{ needs.release-context.result == 'success' && github.event_name == 'push' }}
     name: Verify release source
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -131,7 +140,7 @@ jobs:
           pnpm test:electron
 
   desktop:
-    if: ${{ always() && (github.event_name == 'push' || inputs.artifact_run_id == '') }}
+    if: ${{ needs.release-context.result == 'success' && needs.verify.result == 'success' && github.event_name == 'push' }}
     name: Build ${{ matrix.label }}
     needs: [release-context, verify]
     strategy:
@@ -218,7 +227,7 @@ jobs:
           retention-days: 14
 
   web:
-    if: ${{ always() && (github.event_name == 'push' || inputs.artifact_run_id == '') }}
+    if: ${{ needs.release-context.result == 'success' && needs.verify.result == 'success' && github.event_name == 'push' }}
     name: Build Web deployment package
     needs: [release-context, verify]
     runs-on: ubuntu-latest
@@ -267,7 +276,7 @@ jobs:
           retention-days: 14
 
   docker:
-    if: ${{ always() && (github.event_name == 'push' || inputs.artifact_run_id == '') }}
+    if: ${{ needs.release-context.result == 'success' && needs.verify.result == 'success' && github.event_name == 'push' }}
     name: Publish multi-architecture Docker image
     needs: [release-context, verify]
     runs-on: ubuntu-latest
@@ -277,17 +286,22 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     steps:
       - name: Check out source
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.release-context.outputs.commit }}
+          persist-credentials: false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -296,24 +310,34 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract Docker tags and labels
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,value=${{ env.RELEASE_TAG }},pattern={{version}}
-            type=raw,value=latest
-
-      - name: Build and publish Docker image
+      - name: Build and push isolated candidate
+        id: candidate
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: ghcr.io/bruceblink/latestnews:candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.release-context.outputs.commit }}
+            org.opencontainers.image.version=${{ env.RELEASE_TAG }}
+
+      - name: Verify both architectures, sign digest and create version reference
+        env:
+          IMAGE: ghcr.io/bruceblink/latestnews
+          IMAGE_DIGEST: ${{ steps.candidate.outputs.digest }}
+          RELEASE_COMMIT: ${{ needs.release-context.outputs.commit }}
+        run: bash scripts/verify_release_image.sh build
+
+      - name: Upload verified image evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-proof-${{ env.RELEASE_TAG }}
+          path: docker-proof/image.json
+          if-no-files-found: error
+          retention-days: 14
 
   publish:
     if: ${{ !cancelled() && needs.release-context.result == 'success' && (inputs.artifact_run_id != '' || (needs.verify.result == 'success' && needs.desktop.result == 'success' && needs.web.result == 'success' && needs.docker.result == 'success')) }}
@@ -323,6 +347,9 @@ jobs:
     permissions:
       contents: write
       actions: read
+      packages: read
+    outputs:
+      image-digest: ${{ steps.image-proof.outputs.digest }}
     steps:
       - name: Check out source and tags
         uses: actions/checkout@v4
@@ -355,7 +382,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           path: .release-tools
-          sparse-checkout: scripts/immutable_release.py
+          sparse-checkout: |
+            scripts/immutable_release.py
+            scripts/verify_release_image.sh
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -389,15 +418,48 @@ jobs:
       - name: Remove packaging logs from recovered artifacts
         run: find desktop-inputs -type f -name 'builder-debug.yml' -delete
 
-      - name: Record recovered Docker limitation
-        if: inputs.artifact_run_id && needs.release-context.outputs.docker != 'success'
+      - name: Download verified image evidence
+        if: ${{ !inputs.artifact_run_id }}
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-proof-${{ env.RELEASE_TAG }}
+          path: docker-proof
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Log in to GitHub Container Registry (read only)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify published version digest and signature again
+        id: image-proof
+        env:
+          IMAGE: ghcr.io/bruceblink/latestnews
+          RELEASE_COMMIT: ${{ needs.release-context.outputs.commit }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
+        run: bash .release-tools/scripts/verify_release_image.sh verify
+
+      - name: Record release verification and signature scope
+        env:
+          IMAGE_DIGEST: ${{ steps.image-proof.outputs.digest }}
+          RELEASE_COMMIT: ${{ needs.release-context.outputs.commit }}
         run: |
-          cat >> release-notes.md <<'EOF'
+          cat >> release-notes.md <<EOF
 
           ### 发布验证 / Release Verification
 
-          - Web package and six desktop targets passed the source release workflow.
-          - The source Docker job was not successful. This recovered release does not publish a new Docker image.
+          - Source: $RELEASE_COMMIT.
+          - Container: ghcr.io/bruceblink/latestnews@$IMAGE_DIGEST (linux/amd64, linux/arm64).
+          - Container runtime smoke and Cosign keyless signature verified against this tag workflow.
+          - Desktop code signing and macOS notarization are not provided by this workflow; no signed desktop upgrade claim.
+          - Target D1, real-source quality and physical-device acceptance are separate from CI.
           EOF
 
       - name: Set up pnpm for update metadata
@@ -424,3 +486,39 @@ jobs:
           SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
           RELEASE_COMMIT: ${{ needs.release-context.outputs.commit }}
         run: python3 .release-tools/scripts/immutable_release.py finalize
+
+  promote-latest:
+    if: ${{ needs.publish.result == 'success' && !contains(inputs.release_tag || github.ref_name, '-') }}
+    name: Promote verified stable Docker image
+    needs: publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: latestnews-docker-latest
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote only the current latest immutable GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/bruceblink/latestnews
+          DIGEST: ${{ needs.publish.outputs.image-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
+          if [[ "$(jq -r .tag_name <<<"$latest")" != "$RELEASE_TAG" ]]; then
+            echo "Not the latest GitHub Release; no floating tag change"
+            exit 0
+          fi
+          jq -e '.immutable == true and .draft == false and .prerelease == false' <<<"$latest"
+          test "$(docker buildx imagetools inspect "$IMAGE:${RELEASE_TAG#v}" --format '{{.Manifest.Digest}}')" = "$DIGEST"
+          docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
+          test "$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$DIGEST"

@@ -64,7 +64,7 @@ def validate_tag(tag):
 def expected_artifacts(tag):
     return {
         'desktop-windows-x64', 'desktop-windows-arm64', 'desktop-macos-arm64',
-        'desktop-linux-x64', 'desktop-linux-arm64', f'web-{tag}'
+        'desktop-linux-x64', 'desktop-linux-arm64', f'web-{tag}', f'docker-proof-{tag}'
     }
 
 
@@ -159,18 +159,17 @@ def verify_recovery(api, tag, commit, run_id):
     require(run.get('status') == 'completed' and run.get('run_attempt') == 1,
             'Source run must be completed with one attempt; mixed-attempt artifacts require manual review')
     same_tag_run = run.get('head_sha') == commit and run.get('head_branch') == tag and run.get('event') == 'push'
-    manual_dispatch_run = run.get('event') == 'workflow_dispatch' and run.get('head_branch') in ('main', 'master')
-    require((same_tag_run or manual_dispatch_run) and
+    require(same_tag_run and
             run.get('path') == '.github/workflows/release.yml' and
             run.get('repository', {}).get('full_name', '').lower() == api.repo.lower() and
             run.get('head_repository', {}).get('full_name', '').lower() == api.repo.lower(),
-            'Source run must originate from the matching release tag or trusted manual dispatch, repository and workflow')
+            'Source run must originate from the matching release tag, repository and workflow')
     jobs = api.list(f'actions/runs/{run_id}/jobs?per_page=100', 'jobs')
     for name in REQUIRED_JOBS:
         found = [j for j in jobs if j['name'] == name]
         require(len(found) == 1 and found[0]['status'] == 'completed' and found[0]['conclusion'] == 'success',
                 f'Required source job has not succeeded: {name}')
-    artifact_commit = run.get('head_sha') if manual_dispatch_run else commit
+    artifact_commit = commit
     artifacts = [a for a in api.list(f'actions/runs/{run_id}/artifacts?per_page=100', 'artifacts')
                  if not is_docker_build_record(a.get('name', ''))]
     names = [a['name'] for a in artifacts]
@@ -182,8 +181,10 @@ def verify_recovery(api, tag, commit, run_id):
                 a.get('workflow_run', {}).get('head_sha') == artifact_commit and
                 str(a.get('workflow_run', {}).get('id')) == run_id,
                 f'Expired, incomplete or unrelated source artifact: {a["name"]}')
-    docker = [j.get('conclusion') for j in jobs if j['name'] == DOCKER_JOB]
-    return ('success' if docker == ['success'] else 'not-verified'), artifacts
+    docker = [j for j in jobs if j['name'] == DOCKER_JOB]
+    require(len(docker) == 1 and docker[0].get('status') == 'completed' and
+            docker[0].get('conclusion') == 'success', 'Required Docker verification job has not succeeded')
+    return 'success', artifacts
 
 
 def extract_verified_archive(archive, destination, digest):
@@ -214,7 +215,12 @@ def recover(api, tag, commit, run_id, desktop_root, web_root):
             name = artifact['name']
             archive = Path(directory) / (name + '.zip')
             api.download(artifact['id'], archive)
-            destination = web_root if name == f'web-{tag}' else desktop_root / name
+            if name == f'web-{tag}':
+                destination = web_root
+            elif name == f'docker-proof-{tag}':
+                destination = Path('docker-proof')
+            else:
+                destination = desktop_root / name
             extract_verified_archive(archive, destination, artifact['digest'])
             archive.unlink()
             print(f'Verified and extracted source artifact {name} ({artifact["id"]})')
