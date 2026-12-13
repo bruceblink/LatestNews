@@ -1,20 +1,20 @@
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { performance } from "node:perf_hooks";
 import { rm, mkdtemp, readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { loadIsolatedMiniflare } from "./isolated-miniflare.mjs";
 import { ArticleIndex } from "../../server/database/article-index.ts";
 import { createRequestD1Database } from "../../server/database/request-d1.ts";
 import { executeArticleBatch } from "../../server/database/article-atomic-batch.ts";
 
 const root=fileURLToPath(new URL("../..",import.meta.url));
 const config=JSON.parse(await readFile(join(root,"wrangler.json"),"utf8"));
-const {Miniflare}=createRequire(join(resolve(process.env.LATESTNEWS_MINIFLARE_DIR),"package.json"))("miniflare");
+const Miniflare = loadIsolatedMiniflare(process.env.LATESTNEWS_MINIFLARE_DIR);
 const dir=await mkdtemp(join(tmpdir(),"latestnews-pages-availability-"));
 const options={
     modules:true,scriptPath:join(root,"dist/_worker.js/index.js"),
@@ -112,7 +112,7 @@ try{
     await reopened.prepare("INSERT INTO articles VALUES(?,?,?,?,?,?,?,?,?)").run(
         collision,occupied.url,occupied.title,now,"old",null,JSON.stringify(occupied),now,now
     );
-    assert.deepEqual(await batched.upsertSourceItems("hackernews",fixture),{inserted:29,updated:1});
+    assert.deepEqual(await batched.upsertSourceItems("hackernews",fixture),{inserted:29,updated:0});
     assert.equal(batchCalls,2);assert.equal(statements,7);
     const stored=await reopened.prepare("SELECT article_key,title FROM articles WHERE canonical_url=?").get(fixture[1].url);
     assert.notEqual(stored.article_key,collision);

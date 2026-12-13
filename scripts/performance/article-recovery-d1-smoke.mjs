@@ -1,17 +1,17 @@
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createDatabase } from "db0";
 import assert from "node:assert/strict";
-import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { rm, mkdtemp } from "node:fs/promises";
 import d1Connector from "db0/connectors/cloudflare-d1";
 
+import { loadIsolatedMiniflare } from "./isolated-miniflare.mjs";
 import { ArticleIndex } from "../../server/database/article-index";
 import { repairFtsPage, beginFtsRepair, ftsIsInconsistent } from "../../server/database/article-recovery";
 
 const miniflareDir = process.env.LATESTNEWS_MINIFLARE_DIR;
 if (!miniflareDir) throw new Error("Set LATESTNEWS_MINIFLARE_DIR to an isolated Miniflare installation.");
-const { Miniflare } = createRequire(join(resolve(miniflareDir), "package.json"))("miniflare");
+const Miniflare = loadIsolatedMiniflare(miniflareDir);
 const dir = await mkdtemp(join(tmpdir(), "latestnews-recovery-d1-"));
 const options = {
     modules: true,

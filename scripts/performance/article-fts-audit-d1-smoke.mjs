@@ -1,10 +1,10 @@
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { rm, mkdtemp } from "node:fs/promises";
 
+import { loadIsolatedMiniflare } from "./isolated-miniflare.mjs";
 import { ArticleIndex } from "../../server/database/article-index.ts";
 import { createRequestD1Database } from "../../server/database/request-d1.ts";
 import { ftsIsInconsistent, FTS_AUDIT_MAX_AGE_MS } from "../../server/database/article-recovery.ts";
@@ -12,7 +12,7 @@ import { ftsIsInconsistent, FTS_AUDIT_MAX_AGE_MS } from "../../server/database/a
 const root = fileURLToPath(new URL("../..",import.meta.url));
 const miniflareDir = process.env.LATESTNEWS_MINIFLARE_DIR;
 if (!miniflareDir) throw new Error("Set LATESTNEWS_MINIFLARE_DIR.");
-const {Miniflare} = createRequire(join(resolve(miniflareDir),"package.json"))("miniflare");
+const Miniflare = loadIsolatedMiniflare(miniflareDir);
 const dir=await mkdtemp(join(tmpdir(),"latestnews-n4p1-d1-"));
 const options={
     modules:true,scriptPath:join(root,"dist/_worker.js/index.js"),
