@@ -33,15 +33,13 @@
 
 Dispatch `.github/workflows/release.yml` from a trusted revision containing the
 fixed workflow, supplying `release_tag` and, only for publishing recovery,
-`artifact_run_id`. A source run may be a tag-triggered run or a manual dispatch
-from `main`; in both cases the guard rechecks the remote release tag and the
-source package version before accepting its artifacts. The source run
-must be completed in this repository. Only single-attempt source runs are accepted automatically; the
-source checks and all six build groups must have succeeded. All six
-artifacts must still be available. ZIP archives are downloaded by exact artifact
-ID and checked against GitHub's SHA-256 before extraction. Recovery does not
-rebuild or publish a Docker image. The release notes record this limitation if
-Docker was not successful in the source run.
+`artifact_run_id`. The source run must be a completed push-triggered run from the exact same tag,
+repository, workflow and commit. Only single-attempt source runs are accepted
+automatically. All required source checks, five desktop builds, Web build and
+verified Docker build must succeed. All seven evidence archives (including
+Docker proof) must exist, be non-expired and match GitHub's SHA-256. Recovery
+does not rebuild an image or skip signature verification. An earlier run with
+skipped builds and zero artifacts cannot be recovered by supplying its run ID.
 
 The guard verifies the real remote tag, checks out its commit, and validates
 all local release assets. Drafts must carry the matching source commit and run
@@ -68,6 +66,10 @@ and their metadata as historical build evidence before their expiration on
 version such as v0.8.2 must have its version changed in source and build all
 packages and updater metadata again. Do not rename v0.8.1 binaries or edit
 only their manifests.
+
+## v0.9.2 incident (2026-12-13)
+
+The tag points to 8d870662112a881a2b4f34e24933424a2bd57096. Run 49113741206 returned success with only the context job executed; all builds, publication and image promotion were skipped. No release or recovery artifacts exist. Keep the original tag unchanged. The replacement v0.9.3 uses the corrected root job and explicit terminal outcome check. A new version must be prepared, merged and checked by exact-main CI before its tag is created.
 
 ## Regression tests
 

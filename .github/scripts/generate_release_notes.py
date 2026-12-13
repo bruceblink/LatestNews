@@ -101,6 +101,25 @@ def previous_tag(tag: str) -> str | None:
     return next((candidate for candidate in candidates if TAG_RE.fullmatch(candidate)), None)
 
 
+def prepared_baseline(tag: str, changelog: Path = Path("CHANGELOG.md")) -> str | None:
+    """Prefer the reviewed published baseline over an unpublished intervening tag."""
+    if not changelog.is_file():
+        return None
+    sections = re.split(r"^## ", changelog.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    if len(sections) < 2:
+        return None
+    heading, _, body = sections[1].partition("\n")
+    if heading.strip() != f"LatestNews {tag.removeprefix('v')}":
+        return None
+    match = re.search(r"^对比范围：(v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)\.\.", body, re.MULTILINE)
+    if not match or not TAG_RE.fullmatch(match[1]):
+        raise SystemExit("Prepared CHANGELOG must name the previous published tag")
+    base = match[1]
+    if base == tag or git("tag", "--merged", tag, "--list", base).splitlines() != [base]:
+        raise SystemExit("Prepared CHANGELOG baseline is not a distinct reachable tag")
+    return base
+
+
 def release_date(tag: str) -> str:
     """Use the tagged commit date so rerunning a release stays deterministic."""
     commit = f"{tag}^{{commit}}"
@@ -199,7 +218,7 @@ def main() -> None:
     if not TAG_RE.fullmatch(args.tag):
         raise SystemExit(f"tag must be a non-empty release tag: {args.tag}")
 
-    base = args.previous_tag or previous_tag(args.tag)
+    base = args.previous_tag or prepared_baseline(args.tag) or previous_tag(args.tag)
     body = render(
         args.tag,
         base,
