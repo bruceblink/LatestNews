@@ -217,6 +217,8 @@ the server entry.
 
 ## Pre-Release Checklist
 
+Preparation baseline (2026-12-13): candidate v0.9.2; latest verified release at preparation time v0.9.1. Developer admission requires local Node/Pages/Electron compilation, existing regression tests and CI. Remote D1, seven-day public source observation and physical desktop installation/upgrade/uninstallation are optional operational evidence, not preparation blockers. Production rollout and actual remote migration are separately verified before claiming production acceptance. Preserve the existing release matrix, image and artifact integrity checks.
+
 The [Release specification](release.md) defines version preparation, required main-push CI, official tags, artifact checks and recovery. This deployment checklist is complementary, not a substitute.
 
 - Verify the selected source SHA, GitHub Release immutability, version, asset list and SHA-256 checksums.
@@ -247,7 +249,7 @@ If the runtime log reports Cannot read properties of undefined (reading 'split')
 
 ### 文章索引维护
 
-旧数据库升级前先备份并停用旧写入器；INIT_TABLE=false 不隐式迁移。使用 [文章索引维护与恢复](performance/news-article-recovery.md) 的本地 SQLite 命令和验收方法。目标 D1 的迁移、备份、恢复及容量需独立验证；不自动删除未完成的 journal 或历史文章。
+旧数据库升级前先备份并停用旧写入器；INIT_TABLE=false 不隐式迁移。使用 [文章索引维护与恢复](performance/news-article-recovery.md) 的本地 SQLite 命令和验收方法。当前开发验收使用独立本地 Miniflare D1 和实际 Pages 构建；目标 D1 的迁移、备份、恢复及容量属于另行授权的运维验证，不阻塞开发或版本准备。不自动删除未完成的 journal 或历史文章。
 
 #### 来源并发配置
 

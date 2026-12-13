@@ -162,12 +162,38 @@ def prepare(repo, tag):
     return commit, True
 
 
+def check_prepared_tag(repo, tag):
+    """Read-only preflight for an explicitly authorized local tag creator."""
+    validate_tag(tag)
+    require(command("git", "symbolic-ref", "--quiet", "--short", "HEAD") == "main",
+            "本地发布预检只允许在 main 分支执行")
+    require(not command("git", "status", "--porcelain"), "本地工作区必须干净")
+    require(not command("git", "tag", "--list", tag), "本地标签已存在；不得移动或复用")
+    require(remote_commit(tag) is None, "远端标签已存在；不得移动或复用")
+    commit = current_commit()
+    require_current_main(commit)
+    verify_prepared_version(tag, commit)
+    verify_ci(repo, commit)
+    require_current_main(commit)
+    require(current_commit() == commit, "本地 HEAD 在预检期间发生变化")
+    require(not command("git", "status", "--porcelain"), "本地工作区在预检期间发生变化")
+    require(not command("git", "tag", "--list", tag), "本地标签在预检期间已创建")
+    require(remote_commit(tag) is None, "远端标签在预检期间已创建")
+    return commit
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
-    parser.add_argument("--check-ci", action="store_true", help="只读核验已有标签的版本准备与 CI")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--check-ci", action="store_true", help="只读核验已有标签的版本准备与 CI")
+    checks.add_argument("--check-prepared", action="store_true", help="只读核验尚未创建标签的本地 main 与 CI")
     args = parser.parse_args()
     repo = os.environ["GITHUB_REPOSITORY"]
+    if args.check_prepared:
+        commit = check_prepared_tag(repo, args.tag)
+        print(f"Ready for authorized local tag {args.tag}: {commit} (read-only; no tag created)")
+        return
     if args.check_ci:
         validate_tag(args.tag)
         commit = remote_commit(args.tag)

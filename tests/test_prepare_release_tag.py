@@ -71,6 +71,67 @@ class PrepareReleaseTagTests(unittest.TestCase):
         current.assert_not_called()
         create.assert_not_called()
 
+    def test_manual_preflight_is_read_only(self):
+        with patch.object(module, "command", side_effect=["main", "", "", "", ""]), \
+             patch.object(module, "remote_commit", return_value=None) as remote, \
+             patch.object(module, "current_commit", return_value=self.commit), \
+             patch.object(module, "require_current_main") as main, \
+             patch.object(module, "verify_prepared_version") as version, \
+             patch.object(module, "verify_ci") as ci, \
+             patch.object(module, "create_tag") as create:
+            self.assertEqual(module.check_prepared_tag("bruceblink/LatestNews", "v0.9.2"), self.commit)
+        self.assertEqual(remote.call_count, 2)
+        self.assertEqual(main.call_count, 2)
+        version.assert_called_once_with("v0.9.2", self.commit)
+        ci.assert_called_once_with("bruceblink/LatestNews", self.commit)
+        create.assert_not_called()
+
+    def test_manual_preflight_rejects_wrong_branch_dirty_tree_or_existing_local_tag(self):
+        for values in (["dev"], ["main", " M README.md"], ["main", "", "v0.9.2"]):
+            with self.subTest(values=values), patch.object(module, "command", side_effect=values), \
+                 patch.object(module, "remote_commit") as remote, \
+                 patch.object(module, "create_tag") as create:
+                with self.assertRaises(module.TagPreparationError):
+                    module.check_prepared_tag("bruceblink/LatestNews", "v0.9.2")
+            remote.assert_not_called()
+            create.assert_not_called()
+
+    def test_manual_preflight_rejects_existing_remote_tag(self):
+        with patch.object(module, "command", side_effect=["main", "", ""]), \
+             patch.object(module, "remote_commit", return_value=self.commit), \
+             patch.object(module, "verify_ci") as ci, \
+             patch.object(module, "create_tag") as create:
+            with self.assertRaisesRegex(module.TagPreparationError, "远端标签已存在"):
+                module.check_prepared_tag("bruceblink/LatestNews", "v0.9.2")
+        ci.assert_not_called()
+        create.assert_not_called()
+
+    def test_manual_preflight_rejects_failed_ci(self):
+        with patch.object(module, "command", side_effect=["main", "", ""]), \
+             patch.object(module, "remote_commit", return_value=None), \
+             patch.object(module, "current_commit", return_value=self.commit), \
+             patch.object(module, "require_current_main"), \
+             patch.object(module, "verify_prepared_version"), \
+             patch.object(module, "verify_ci", side_effect=module.TagPreparationError("CI failure")), \
+             patch.object(module, "create_tag") as create:
+            with self.assertRaisesRegex(module.TagPreparationError, "CI failure"):
+                module.check_prepared_tag("bruceblink/LatestNews", "v0.9.2")
+        create.assert_not_called()
+
+    def test_manual_preflight_rejects_head_or_remote_tag_race(self):
+        for commits, remote_refs in (([self.commit, "b" * 40], [None]), ([self.commit, self.commit], [None, self.commit])):
+            with self.subTest(commits=commits, remote_refs=remote_refs), \
+                 patch.object(module, "command", side_effect=["main", "", "", "", ""]), \
+                 patch.object(module, "current_commit", side_effect=commits), \
+                 patch.object(module, "remote_commit", side_effect=remote_refs), \
+                 patch.object(module, "require_current_main"), \
+                 patch.object(module, "verify_prepared_version"), \
+                 patch.object(module, "verify_ci"), \
+                 patch.object(module, "create_tag") as create:
+                with self.assertRaises(module.TagPreparationError):
+                    module.check_prepared_tag("bruceblink/LatestNews", "v0.9.2")
+            create.assert_not_called()
+
     def run_record(self, workflow, **changes):
         return {
             "id": 1, "head_sha": self.commit, "head_branch": "main", "event": "push",

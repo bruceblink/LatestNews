@@ -62,4 +62,4 @@ pnpm exec electron-builder --projectDir out --config ../electron-builder.yml \
 
 新增 8 项离线包装回归，合计 3 个专项测试文件/20 项通过；全量 Vitest 134 文件/778 项、46 项 Release Python 回归、ESLint、Node/Web/Electron 类型检查和 Git diff 检查通过。
 
-electron-builder 输出 desktopName 未设置及 linux.syncDesktopName 的窗口关联提示。此次没有修改打包器配置，尚未验证实际桌面环境的窗口关联、托盘、冷启动、安装、升级、卸载及用户数据保留。继续保留这些实机验收项。独立质量审核候选仍为 blocked-draft，不能由自动测试代替真实双人盲审。正式 Release 门禁保持不变。
+electron-builder 输出 desktopName 未设置及 linux.syncDesktopName 的窗口关联提示。此次没有修改打包器配置，尚未验证实际桌面环境的窗口关联、托盘、冷启动、安装、升级、卸载及用户数据保留。按用户 2026-12-13 最新指令，这些实机与逐平台安装包提取检查仅作为可选证据，不再作为开发或版本准备门禁；以编译及现有自动化回归通过为准。独立质量审核候选仍为 blocked-draft，不能由自动测试代替真实双人盲审。正式 Release 门禁保持不变。
