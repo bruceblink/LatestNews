@@ -88,6 +88,28 @@ PR #60 的合并后 P2 审查指出空环境变量可能选择历史目标。失
 
 08:52 UTC 之后只读核对 Cloudflare 隔离项目、独立 D1 UUID、正式项目的生产/预览 D1 绑定排除列表、专用分支、二次部署 ID d22e9100-3a08-4a1f-a17f-f51ef11942ad 与 guard。二次部署仍为 success，部署提交仍为 abe845bbb76001b6faf76defcffa5702ec53061f。五条 COUNT 查询结果为 articles=40、article_search=40、article_ingest_pending=0、article_fts_pending=0、article_ingest_checkpoint=3；成功响应 meta 合计 83 行读、0 行写（不含 guard 查询）。这是当前隔离 D1 的 SQL 状态证据，不是带凭据的应用层持久化或 Time Travel 恢复证据。未向生产库发送 SQL，未重置门禁、修改任何部署或数据库。
 
+### 本地实际 Pages 产物重启与备份恢复演练（2026-12-13）
+
+新增 [c5-native-pages-recovery-smoke.mjs](../../scripts/performance/c5-native-pages-recovery-smoke.mjs)。使用本节的独立工作区、仓库外目标描述文件、私有 gate 文件和合成 Wrangler 配置，按以下顺序执行；不要使用生产 Wrangler 或真实生产 D1。
+
+```sh
+node scripts/performance/c5-native-pages-build.mjs
+node scripts/performance/c5-native-pages-recovery-smoke.mjs
+```
+
+所需环境变量：C5_NATIVE_TARGET_FILE、C5_NATIVE_TOKEN_FILE、LATESTNEWS_MINIFLARE_DIR。脚本核对六字段目标、隔离 Wrangler 配置、gate SHA-256 及实际 application.js 摘要。所有数据写入仅发生在本次创建的 Miniflare 临时持久化目录，固定禁用真实上游；脚本不调用 Cloudflare API，不上传或部署任何资产。
+
+实测基线：main 972389b549c23123d8fce0a43b24d35051b63c03；Node.js 24.24.0、pnpm 12.21.0、Miniflare 5.20261208.1。最终构建 application.js SHA-256：7bb07d09c5455349ad3e7c060a88a85bcee59a524c64f5647577acfc2c52f2cc。错误 gate 输入在启动运行时前拒绝，诊断不输出明文 token。实际 Pages 构建输出校验通过，认证包装应用完成以下六个检查点：
+
+- 无数据库 guard 时拒绝应用初始化；建立合成 guard 后初始化，4 个来源并发写入 cache/journal 原子批次，共 40 篇新闻、4 项 pending。
+- 关闭并重新打开运行时，确认 4 项 pending 持久化；并发调用维护接口及有界继续维护，pending 收敛为 0，FTS 返回全部 40 篇。
+- 再次关闭并打开运行时，使用 managed 模式和认证 API 比较完整 articleKey、规范 URL、标题和来源集合，40 篇全部一致。
+- 故意删除一个 FTS 记录并使 audit 失效，确认 FTS 行数 39，搜索降级到 LIKE 且完整记录仍一致；通过应用维护恢复至 40 条 FTS 记录及 FTS 查询，完整投影一致。
+- 完全关闭运行时后复制持久化目录作为快照；再次打开活动库，通过 journal 修改一篇标题并新增一篇，查询返回 41 篇，原文章身份不变。
+- 关闭活动库，将快照复制到独立恢复目录并重新打开。认证查询精确恢复原 40 篇、健康状态及零积压；再次打开活动库仍为修改后的 41 篇。未覆盖打开的数据库，也未使用外部数据目录。
+
+最终一轮记录 28 个经认证的 proof/应用请求（另有一次无 guard 拒绝探针）、5 个维护请求、0 个 HTTP 409，最大单次请求约 69 ms。此并发运行未观察到 busy，因此不将其作为 409 竞争验收证据；既有远端竞争记录仍独立保留。记录仅代表本地合成负载的功能验收，不作为生产 SLO、容量结论或远端 Time Travel 证据。两次实际构建应用摘要不同，分别核对各自运行的产物摘要，不声称字节级可复现构建。测试结束清理合成 token、临时数据库和快照，恢复工作区原 Wrangler 配置。 全量 132 个 Vitest 文件、769 项测试及 46 项 Release 回归通过；ESLint、Node/Web/Electron 类型检查和 Git diff 检查通过。
+
 ## 3. 剩余门禁
 
 C5-B 部分通过，不等同于完整生产验收。仍待独立认证的二次部署应用级 persistence、原生绑定 Time Travel 恢复（C5-A REST SQL 恢复证据不得替代）、真实持续写入/容量与七天来源观察。当前未取得可用于二次部署的私有门禁文件，不重置门禁、不重建独立部署，不伪造运行记录。本轮仅执行只读复核，未改动生产或隔离数据、Cloudflare 项目配置、版本、Tag 或 Release。
