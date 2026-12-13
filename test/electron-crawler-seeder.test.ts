@@ -42,7 +42,7 @@ describe("bundled desktop crawler plugin seeding", () => {
         expect(first.available).toBe(true);
         expect(first.installedPluginIds.sort()).toEqual(pluginIds);
         expect(first.enabledPluginIds.sort()).toEqual(pluginIds);
-        expect(listInstalledCrawlerPlugins(store)).toHaveLength(4);
+        expect(listInstalledCrawlerPlugins(store)).toHaveLength(builtinCrawlerPlugins.length);
 
         const settings = await readFile(join(store, "enabled.json"), "utf8");
         const second = await seedBuiltinCrawlerPlugins(store, bundleRoot);
@@ -59,6 +59,22 @@ describe("bundled desktop crawler plugin seeding", () => {
         expect(result.installedPluginIds.sort()).toEqual(pluginIds);
         expect(result.enabledPluginIds).toEqual([]);
         expect(await readFile(join(store, "enabled.json"), "utf8")).toBe(settings);
+    });
+
+    it("retires an old FreeBuf package without deleting it or enabling replacement packages in an existing profile", async () => {
+        const store = join(root, "retired-profile");
+        const legacy = join(root, "legacy-freebuf-bundle");
+        await cp(join(bundleRoot, builtinCrawlerPlugins[0].id), legacy, { recursive: true });
+        await rewriteManifest(legacy, { id: "org.latestnews.freebuf" });
+        await installCrawlerPluginPackage(legacy, store, { action: "install" });
+        await writeFile(join(store, "enabled.json"), JSON.stringify({ enabledPluginIds: ["org.latestnews.freebuf"] }));
+        const result = await seedBuiltinCrawlerPlugins(store, bundleRoot);
+        expect(result.enabledPluginIds).toEqual([]);
+        expect(
+            listInstalledCrawlerPlugins(store).find((plugin) => plugin.id === "org.latestnews.freebuf")
+        ).toMatchObject({ enabled: false });
+        expect(result.installedPluginIds.sort()).toEqual(pluginIds);
+        await expect(setCrawlerPluginEnabled(store, "org.latestnews.freebuf", true)).rejects.toThrow("retired");
     });
 
     it("installs workspace bundles into user data and still rejects overlapping directories", async () => {

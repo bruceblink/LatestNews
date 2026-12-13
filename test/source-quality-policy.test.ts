@@ -10,7 +10,7 @@ function createSource(status: SourceQualitySampleRecord["status"] = "success") {
         {
             sampledAt: 1_000,
             origin: "https://news.example.com",
-            sourceId: "freebuf",
+            sourceId: "anquanke",
             kind: "rss",
             purpose: "RSS adapter",
             durationMs: 10,

@@ -7,9 +7,14 @@
       "versions": [{ "version": "0.1.0", "sourcePath": "plugins/pcbeta" }]
     },
     {
-      "id": "org.latestnews.freebuf",
-      "name": "Freebuf",
-      "versions": [{ "version": "0.1.1", "sourcePath": "plugins/freebuf" }]
+      "id": "org.latestnews.anquanke",
+      "name": "安全客",
+      "versions": [{ "version": "0.1.0", "sourcePath": "plugins/anquanke" }]
+    },
+    {
+      "id": "org.latestnews.4hou",
+      "name": "嘶吼",
+      "versions": [{ "version": "0.1.0", "sourcePath": "plugins/4hou" }]
     },
     {
       "id": "org.latestnews.juejin",

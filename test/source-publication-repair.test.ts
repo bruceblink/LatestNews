@@ -3,9 +3,9 @@ import { it, vi, expect, describe } from "vitest";
 import { legacySourceSignal } from "../server/utils/fetch";
 import { fetchJuejinItems } from "../server/sources/juejin";
 import { describeSourceError } from "../shared/source-error";
-import { parseFreebufFeed } from "../crawler-platform/sdk/freebuf-source";
-import { FREEBUF_RSS_URL, fetchFreebufItems } from "../server/sources/freebuf";
+import { fetchSecurityRssItems } from "../server/utils/security-rss-source";
 import { resolveSourceResponse } from "../server/utils/resolve-source-response";
+import { securityRssSources, parseSecurityRssFeed } from "../crawler-platform/sdk/security-rss";
 import {
     JUEJIN_RANK_URL,
     parseJuejinRank,
@@ -26,7 +26,7 @@ const rank = (count = 30) => ({
 });
 const page = (url: string, date = "2026-11-26T07:53:35Z") =>
     `<html><head><link rel="canonical" href="${url}"><meta itemprop="datePublished" content="${date}"></head></html>`;
-const feed = (link = "https://www.freebuf.com/articles/1") =>
+const feed = (link = "https://www.4hou.com/posts/1") =>
     `<rss version="2.0"><channel><item><title>Fixture</title><link>${link}</link><pubDate>Thu, 26 Nov 2026 07:53:35 GMT</pubDate></item></channel></rss>`;
 
 describe("Juejin publication enrichment", () => {
@@ -162,40 +162,104 @@ describe("Juejin publication enrichment", () => {
     });
 });
 
-describe("FreeBuf publisher feed", () => {
+describe("security publisher feeds", () => {
     it("parses official RSS/Atom items, preserves identity and rejects nonpublisher links", async () => {
         const fetcher = vi.fn().mockResolvedValue(feed()) as unknown as typeof myFetch;
-        const items = await fetchFreebufItems(fetcher);
+        const items = await fetchSecurityRssItems("4hou", fetcher);
         expect(items).toEqual([
             expect.objectContaining({
-                url: "https://www.freebuf.com/articles/1",
+                url: "https://www.4hou.com/posts/1",
                 title: "Fixture",
                 pubDate: published,
             }),
         ]);
         expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-            FREEBUF_RSS_URL,
+            securityRssSources["4hou"].url,
             expect.objectContaining({ responseType: "text", retry: 0, redirect: "error" })
         );
-        expect(() => parseFreebufFeed(feed("https://other.example/article"))).toThrow(/invalid data/);
+        expect(() => parseSecurityRssFeed("4hou", feed("https://other.example/article"))).toThrow(/invalid data/);
         expect(
-            parseFreebufFeed(
-                '<feed><entry><title>Atom</title><link href="https://www.freebuf.com/articles/2"/><updated>2026-11-26T07:53:35Z</updated></entry></feed>'
+            parseSecurityRssFeed(
+                "4hou",
+                '<feed><entry><title>Atom</title><link href="https://www.4hou.com/posts/2"/><updated>2026-11-26T07:53:35Z</updated></entry></feed>'
             )
-        ).toHaveLength(1);
+        ).toEqual([{ title: "Atom", url: "https://www.4hou.com/posts/2" }]);
+    });
+
+    it("uses the publisher permalink GUID only for Anquanke RSS and interprets timezone-less timestamps as Beijing time", async () => {
+        const xml =
+            '<rss version="2.0"><channel><item><title>安全客</title><guid>https://www.anquanke.com/post/id/123</guid><pubDate>2026-11-26 10:22:04</pubDate></item></channel></rss>';
+        const expected = Date.parse("2026-11-26T10:22:04+08:00");
+        expect(parseSecurityRssFeed("anquanke", xml, Date.parse("2026-12-13T00:00:00Z"))).toEqual([
+            { title: "安全客", url: "https://www.anquanke.com/post/id/123", publishedAt: expected },
+        ]);
+        expect(() => parseSecurityRssFeed("4hou", xml)).toThrow(/invalid data/);
+        expect(() => parseSecurityRssFeed("anquanke", xml.replace("<guid>", '<guid isPermaLink="false">'))).toThrow(
+            /invalid data/
+        );
+        expect(() => parseSecurityRssFeed("anquanke", xml.replace("www.anquanke.com", "other.example"))).toThrow(
+            /invalid data/
+        );
+        expect(() => parseSecurityRssFeed("anquanke", xml.replace("/post/id/123", "/"))).toThrow(/invalid data/);
+        const fetcher = vi.fn().mockResolvedValue(xml) as unknown as typeof myFetch;
+        await expect(fetchSecurityRssItems("anquanke", fetcher)).resolves.toEqual([
+            { id: expect.any(String), title: "安全客", url: "https://www.anquanke.com/post/id/123", pubDate: expected },
+        ]);
+    });
+
+    it("defaults only timezone-less publication clocks to UTC+8 and preserves explicit offsets", () => {
+        const sample = (value: string) =>
+            "<rss><channel><item><title>Fixture</title><link>https://www.4hou.com/posts/one</link>" +
+            value +
+            "</item></channel></rss>";
+        const parse = (value: string) => parseSecurityRssFeed("4hou", sample(value), now)[0]?.publishedAt;
+        expect(parse("<pubDate>2026-11-26 15:53:35</pubDate>")).toBe(published);
+        expect(parse("<pubDate>2026-11-26T15:53:35</pubDate>")).toBe(published);
+        expect(parse("<pubDate>2026-11-26 15:53</pubDate>")).toBe(Date.parse("2026-11-26T07:53:00Z"));
+        expect(parse("<pubDate>2026-11-26T15:53:35.123</pubDate>")).toBe(published + 123);
+        expect(parse("<pubDate>2026-11-26T07:53:35Z</pubDate>")).toBe(published);
+        expect(parse("<pubDate>Thu, 26 Nov 2026 09:53:35 +0200</pubDate>")).toBe(published);
+        for (const value of [
+            "",
+            "<pubDate/>",
+            "<pubDate>2026-11-26</pubDate>",
+            "<pubDate>2026-02-30 12:00:00</pubDate>",
+            "<pubDate>2026-11-26 24:00:00</pubDate>",
+            "<pubDate>2027-01-01 12:00:00</pubDate>",
+            "<pubDate>not a date</pubDate>",
+        ]) {
+            expect(parse(value)).toBeUndefined();
+        }
+    });
+
+    it("deduplicates publisher article paths, bounds output, and rejects future publication times", () => {
+        const items = Array.from(
+            { length: 35 },
+            (_, index) =>
+                "<item><title>Title " +
+                index +
+                "</title><link>https://www.4hou.com/posts/" +
+                index +
+                "</link><pubDate>2027-01-01T00:00:00Z</pubDate></item>"
+        );
+        items.splice(1, 0, "<item><title>Duplicate</title><link>https://4hou.com/posts/0?ref=x</link></item>");
+        const parsed = parseSecurityRssFeed("4hou", "<rss><channel>" + items.join("") + "</channel></rss>", now);
+        expect(parsed).toHaveLength(30);
+        expect(parsed[1].title).toBe("Title 1");
+        expect(parsed.every((item) => item.publishedAt === undefined)).toBe(true);
     });
 
     it("selects Atom alternate article links and original publication time, not self links or modification time", () => {
         const xml =
-            '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom fixture</title><link rel="self" href="https://www.freebuf.com/rss"/><link rel="alternate" href="https://www.freebuf.com/articles/2"/><published>2026-11-26T07:53:35Z</published><updated>2026-11-27T00:00:00Z</updated></entry></feed>';
-        expect(parseFreebufFeed(xml)).toEqual([
-            { title: "Atom fixture", url: "https://www.freebuf.com/articles/2", publishedAt: published },
+            '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom fixture</title><link rel="self" href="https://www.4hou.com/feed"/><link rel="alternate" href="https://www.4hou.com/posts/2"/><published>2026-11-26T07:53:35Z</published><updated>2026-11-27T00:00:00Z</updated></entry></feed>';
+        expect(parseSecurityRssFeed("4hou", xml)).toEqual([
+            { title: "Atom fixture", url: "https://www.4hou.com/posts/2", publishedAt: published },
         ]);
         expect(() =>
-            parseFreebufFeed(xml.replace('<link rel="alternate" href="https://www.freebuf.com/articles/2"/>', ""))
+            parseSecurityRssFeed("4hou", xml.replace('<link rel="alternate" href="https://www.4hou.com/posts/2"/>', ""))
         ).toThrow(/invalid data/);
-        expect(() => parseFreebufFeed(xml.slice(0, -7))).toThrow(/invalid data/);
-        expect(() => parseFreebufFeed('<!DOCTYPE feed [<!ENTITY a "bad">]>' + xml)).toThrow(/invalid data/);
+        expect(() => parseSecurityRssFeed("4hou", xml.slice(0, -7))).toThrow(/invalid data/);
+        expect(() => parseSecurityRssFeed("4hou", '<!DOCTYPE feed [<!ENTITY a "bad">]>' + xml)).toThrow(/invalid data/);
     });
 
     it("rejects HTML denials, malformed and empty feeds without leaking upstream response text", () => {
@@ -205,7 +269,7 @@ describe("FreeBuf publisher feed", () => {
             feed("javascript:alert(1)"),
         ]) {
             try {
-                parseFreebufFeed(xml);
+                parseSecurityRssFeed("4hou", xml);
                 throw new Error("unexpected valid feed");
             } catch (error) {
                 expect(describeSourceError(error)).toEqual({
@@ -219,23 +283,23 @@ describe("FreeBuf publisher feed", () => {
     it("does not retry or switch host after 405, keeps stale cache and does not write a false successful snapshot", async () => {
         const failure = Object.assign(new Error("access denied body"), { status: 405 });
         const fetcher = vi.fn().mockRejectedValue(failure) as unknown as typeof myFetch;
-        const cached = { id: "old", title: "Cached FreeBuf", url: "https://www.freebuf.com/articles/old" };
+        const cached = { id: "old", title: "Cached security news", url: "https://www.4hou.com/posts/old" };
         const saveCache = vi.fn().mockResolvedValue(undefined);
         const result = await resolveSourceResponse({
-            id: "freebuf",
+            id: "4hou",
             cache: { items: [cached], updated: now - 600001 },
             latest: true,
             canRefresh: true,
             degraded: false,
             sourceInterval: 600000,
             now,
-            fetchLatest: () => fetchFreebufItems(fetcher),
+            fetchLatest: () => fetchSecurityRssItems("4hou", fetcher),
             saveCache,
         });
         expect(result).toMatchObject({ status: "stale-cache", items: [cached], updatedTime: now - 600001 });
         expect(fetcher).toHaveBeenCalledTimes(1);
         expect(saveCache).not.toHaveBeenCalled();
         expect(describeSourceError(failure)).toEqual({ code: "HTTP_FAILED", message: "HTTP 405" });
-        await expect(fetchFreebufItems(fetcher)).rejects.toBe(failure);
+        await expect(fetchSecurityRssItems("4hou", fetcher)).rejects.toBe(failure);
     });
 });

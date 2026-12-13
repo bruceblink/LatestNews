@@ -66,7 +66,7 @@ describe("desktop background refresh", () => {
         });
         const onError = vi.fn();
         const scheduler = createDesktopBackgroundRefresh({
-            listSources: () => [{ id: "freebuf", interval: 60_000 }],
+            listSources: () => [{ id: "anquanke", interval: 60_000 }],
             refreshSource,
             onError,
         });
@@ -74,7 +74,7 @@ describe("desktop background refresh", () => {
         scheduler.start();
         await vi.advanceTimersByTimeAsync(0);
         expect(refreshSource).toHaveBeenCalledTimes(1);
-        expect(onError).toHaveBeenCalledWith("freebuf", expect.any(Error));
+        expect(onError).toHaveBeenCalledWith("anquanke", expect.any(Error));
 
         await vi.advanceTimersByTimeAsync(59_999);
         expect(refreshSource).toHaveBeenCalledTimes(1);

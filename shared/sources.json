@@ -511,13 +511,22 @@
     "title": "综合早报",
     "type": "hottest"
   },
-  "freebuf": {
-    "name": "Freebuf",
-    "interval": 600000,
+  "anquanke": {
+    "name": "安全客",
+    "interval": 1800000,
     "color": "green",
     "type": "hottest",
     "column": "china",
-    "home": "https://www.freebuf.com/",
+    "home": "https://www.anquanke.com/",
+    "title": "网络安全"
+  },
+  "4hou": {
+    "name": "嘶吼",
+    "interval": 1800000,
+    "color": "orange",
+    "type": "hottest",
+    "column": "china",
+    "home": "https://www.4hou.com/",
     "title": "网络安全"
   },
   "seebug": {

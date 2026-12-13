@@ -2,10 +2,14 @@ import { join, dirname, resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { rm, mkdir, rename, mkdtemp } from "node:fs/promises";
 
-import { builtinCrawlerPlugins } from "../crawler-platform/builtin-plugins";
 import { parseCrawlerPluginManifest } from "../crawler-platform/sdk/manifest";
 import { parseCrawlerJson, verifyCrawlerPluginArtifact } from "../crawler-platform/host/plugin-package";
-import { installCrawlerPluginPackage, listInstalledCrawlerPlugins } from "../crawler-platform/host/plugin-store";
+import { builtinCrawlerPlugins, isRetiredBuiltinCrawlerPlugin } from "../crawler-platform/builtin-plugins";
+import {
+    setCrawlerPluginEnabled,
+    installCrawlerPluginPackage,
+    listInstalledCrawlerPlugins,
+} from "../crawler-platform/host/plugin-store";
 
 export interface BuiltinCrawlerPluginSeedResult {
     available: boolean;
@@ -44,6 +48,10 @@ export async function seedBuiltinCrawlerPlugins(
     }
 
     const installed = listInstalledCrawlerPlugins(pluginRoot);
+    // Retire the old first-party plugin without deleting its package, pins or user data.
+    for (const plugin of installed.filter((entry) => entry.enabled && isRetiredBuiltinCrawlerPlugin(entry.id))) {
+        await setCrawlerPluginEnabled(pluginRoot, plugin.id, false);
+    }
     const installedIds = new Set(installed.map((plugin) => plugin.id));
     const installedPluginIds: string[] = [];
     for (const plugin of bundlePaths) {

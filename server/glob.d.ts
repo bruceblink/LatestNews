@@ -2,8 +2,10 @@
 
 declare module 'glob:./sources/{*.ts,**/index.ts}' {
   export const _36kr: typeof import('./sources/_36kr')
+  export const _4hou: typeof import('./sources/_4hou')
   export const agedm: typeof import('./sources/agedm')
   export const amz123: typeof import('./sources/amz123')
+  export const anquanke: typeof import('./sources/anquanke')
   export const baidu: typeof import('./sources/baidu')
   export const bilibili: typeof import('./sources/bilibili')
   export const cankaoxiaoxi: typeof import('./sources/cankaoxiaoxi')
@@ -14,7 +16,6 @@ declare module 'glob:./sources/{*.ts,**/index.ts}' {
   export const douyin: typeof import('./sources/douyin')
   export const epic: typeof import('./sources/epic')
   export const fastbull: typeof import('./sources/fastbull')
-  export const freebuf: typeof import('./sources/freebuf')
   export const gelonghui: typeof import('./sources/gelonghui')
   export const ghxi: typeof import('./sources/ghxi')
   export const github: typeof import('./sources/github')

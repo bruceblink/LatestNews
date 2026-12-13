@@ -57,6 +57,18 @@ describe("source batch helpers", () => {
         expect(result.filterErrors).toEqual([]);
     });
 
+    it("selects new publisher sources and rejects the retired FreeBuf identity", () => {
+        const selection = resolveSourceBatchSelection({ sources: ["freebuf", "anquanke", "4hou"] });
+        expect(selection.sourceIds).toEqual(["anquanke", "4hou"]);
+        expect(selection.invalidSourceIds).toEqual(["freebuf"]);
+        const china = resolveSourceBatchSelection({ column: "china" });
+        expect(china.sourceIds).toEqual(expect.arrayContaining(["anquanke", "4hou"]));
+        expect(china.sourceIds).not.toContain("freebuf");
+        const hottest = resolveSourceBatchSelection({ type: "hottest" });
+        expect(hottest.sourceIds).toEqual(expect.arrayContaining(["anquanke", "4hou"]));
+        expect(hottest.sourceIds).not.toContain("freebuf");
+    });
+
     it("resolves column and type selectors into source ids", () => {
         const result = resolveSourceBatchSelection({
             column: "finance",

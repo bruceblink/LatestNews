@@ -34,7 +34,10 @@ export async function readRssItems(context: CrawlerContext, url: string): Promis
 }
 
 /** Parse common RSS and Atom item fields without coupling plugins to LatestNews server modules. */
-export function parseRssItems(xml: string): CrawlerRssItem[] {
+export function parseRssItems(
+    xml: string,
+    options: { allowRssGuidLink?: boolean; publicationOnly?: boolean } = {}
+): CrawlerRssItem[] {
     const document = asRecord(parser.parse(xml));
     const rss = asRecord(first(document?.rss));
     const channel = asRecord(first(rss?.channel)) ?? asRecord(first(document?.feed));
@@ -54,14 +57,25 @@ export function parseRssItems(xml: string): CrawlerRssItem[] {
                 return rel === undefined || rel === "alternate";
             });
             const linkRecord = asRecord(rawLink);
-            const url = typeof linkRecord?.href === "string" ? linkRecord.href : getText(rawLink);
+            const articleLink = typeof linkRecord?.href === "string" ? linkRecord.href : getText(rawLink);
+            // RSS 2.0 guid is a permalink by default unless isPermaLink=false.
+            // Only opt-in publishers may use it when the RSS link is absent.
+            const guidRecord = asRecord(first(entry.guid));
+            const url =
+                articleLink ||
+                (options.allowRssGuidLink &&
+                rss &&
+                !links.length &&
+                String(guidRecord?.isPermaLink ?? "true").toLowerCase() === "true"
+                    ? getText(entry.guid)
+                    : "");
             const title = getText(entry.title);
             const guid = getOptionalText(entry.guid) ?? getOptionalText(entry.id);
             const publishedAt =
                 getOptionalText(entry.published) ??
                 getOptionalText(entry.pubDate) ??
                 getOptionalText(entry.created) ??
-                getOptionalText(entry.updated);
+                (options.publicationOnly ? undefined : getOptionalText(entry.updated));
             return {
                 ...(guid ? { guid } : {}),
                 title,
