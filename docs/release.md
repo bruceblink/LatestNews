@@ -31,9 +31,29 @@ Tag 只能在版本准备 PR 合并后创建。核对远端 main 的目标完整
 
 失败、等待、跳过、取消、记录缺失、其他分支/事件/提交均不满足。版本准备 PR 必须实际更新版本字段，以触发三个工作流。记录每项 run ID 与提交 SHA。如果合并后 main 继续推进，重新准备并核对新提交；禁止用旧 SHA 的结果替代。PR 检查、nightly、手动 dispatch 不替代 main push CI。
 
-唯一常规入口：从 main 手动运行 `Release` 工作流，输入 `release_tag`，不填 `artifact_run_id`。`scripts/prepare_release_tag.py` 只读取专用创建令牌用于创建新引用；使用 Actions read token 验证 CI。版本、README、CHANGELOG 首节、远端 main 和 CI 都满足后创建 Tag，重新读取远端引用确认目标 SHA。Tag push 触发独立发布运行，发布前再次检查对应提交的 CI 和不可变 Release 设置。
+默认常规入口：从 main 手动运行 `Release` 工作流，输入 `release_tag`，不填 `artifact_run_id`。`scripts/prepare_release_tag.py` 只读取专用创建令牌用于创建新引用；使用 Actions read token 验证 CI。版本、README、CHANGELOG 首节、远端 main 和 CI 都满足后创建 Tag，重新读取远端引用确认目标 SHA。Tag push 触发独立发布运行，发布前再次检查对应提交的 CI 和不可变 Release 设置。
 
-需要配置 `RELEASE_TAG_TOKEN`（最小 Contents: write，允许创建版本引用）与 `RELEASE_ADMIN_TOKEN`（Administration: read，仅核验不可变设置）；严禁在仓库、日志中记录令牌。仓库应配置 `v*` Tag ruleset，仅允许指定发布主体创建，禁止更新和删除。当前工作流能阻断自身创建和无 CI 的发布，但仓库规则由管理员配置；直接 Git push/API 创建引用无法由事后 CI 阻止。不得使用 `git tag && git push`、`gh release create` 或其他入口绕过门禁。
+需要配置 `RELEASE_TAG_TOKEN`（最小 Contents: write，允许创建版本引用）与 `RELEASE_ADMIN_TOKEN`（Administration: read，仅核验不可变设置）；严禁在仓库、日志中记录令牌。仓库应配置 `v*` Tag ruleset，仅允许指定发布主体创建，禁止更新和删除。当前工作流能阻断自身创建和无 CI 的发布，但仓库规则由管理员配置；直接 Git push/API 创建引用无法由事后 CI 阻止。不得未经门禁使用 Git/API 直接创建 Tag，不得使用 `gh release create` 绕过正式发布工作流。
+
+### 经授权的本地 Tag 创建
+
+用户明确自行创建 Tag 时，允许使用以下只读预检后的本地流程；创建者仍须拥有仓库规则允许的权限，不能修改保护规则绕过权限。预检不创建引用，检查当前分支、干净工作区、本地/远端 Tag 不存在、版本与文档、精确远端 main SHA 及三个最新 main push CI。须在已合并版本准备 PR 后执行。示例为 v0.9.2：
+
+```bash
+git switch main
+git pull --ff-only origin main
+git fetch origin --tags
+gh auth status
+target_sha=$(git rev-parse HEAD)
+GITHUB_REPOSITORY=bruceblink/LatestNews python3 scripts/prepare_release_tag.py --check-prepared v0.9.2 &&
+  test "$(git rev-parse HEAD)" = "$target_sha" &&
+  git tag v0.9.2 "$target_sha" &&
+  git push origin refs/tags/v0.9.2
+```
+
+仅在预检通过后创建并推送，立即核对远端 Tag 指向与预检输出的提交一致。不要与自动创建 Tag 的 workflow_dispatch 并行执行。推送失败时不移动或强制覆盖任何标签，先核对远端引用及权限。Tag push 仍经正式 Release 的版本、CI、不可变设置、构建及完整性门禁；本地预检不是发布成功证据。
+
+桌面以编译和既有自动化回归作为开发及版本准备门禁，实机安装、升级、卸载和逐平台提取为可选证据；远端 D1 及公网观察不阻塞版本准备。正式 Release 的构建矩阵、镜像运行与签名、资产校验规则不变。实际未测范围必须如实记录。
 
 ## 4. 构建与镜像门禁
 
