@@ -29,7 +29,7 @@
         "build:web:test": "pnpm presource && cross-env CF_PAGES=1 LATESTNEWS_WEB_STATIC_BUILD=true vite build",
         "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.app.json",
         "check": "pnpm lint:check && pnpm typecheck && pnpm test",
-        "release": "bumpp",
+        "release": "bumpp --no-commit --no-tag --no-push",
         "prepare": "simple-git-hooks",
         "test": "vitest -c vitest.config.ts",
         "test:e2e": "playwright test --config=playwright.config.ts",

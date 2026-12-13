@@ -29,8 +29,14 @@ class PrepareReleaseTagTests(unittest.TestCase):
         with patch.object(module, "current_commit", return_value=self.commit), \
              patch.object(module, "package_version", return_value="0.8.3"), \
              patch.object(module, "remote_commit", side_effect=[None, self.commit]), \
+             patch.object(module, "require_current_main") as main, \
+             patch.object(module, "verify_prepared_version") as version, \
+             patch.object(module, "verify_ci") as ci, \
              patch.object(module, "create_tag") as create:
             self.assertEqual(module.prepare("bruceblink/LatestNews", "v0.8.3"), (self.commit, True))
+        self.assertEqual(main.call_count, 2)
+        version.assert_called_once_with("v0.8.3", self.commit)
+        ci.assert_called_once_with("bruceblink/LatestNews", self.commit)
         create.assert_called_once_with("bruceblink/LatestNews", "v0.8.3", self.commit)
 
     def test_rejects_existing_tag_with_version_mismatch(self):
@@ -45,6 +51,63 @@ class PrepareReleaseTagTests(unittest.TestCase):
              patch.object(module, "package_version", return_value="0.8.2"):
             with self.assertRaisesRegex(module.TagPreparationError, "version"):
                 module.prepare("bruceblink/LatestNews", "v0.8.3")
+
+
+    def run_record(self, workflow, **changes):
+        return {
+            "id": 1, "head_sha": self.commit, "head_branch": "main", "event": "push",
+            "path": f".github/workflows/{workflow}", "status": "completed", "conclusion": "success",
+            "repository": {"full_name": "bruceblink/LatestNews"},
+            "head_repository": {"full_name": "bruceblink/LatestNews"},
+        } | changes
+
+    def test_ci_accepts_all_matching_runs(self):
+        with patch.object(module, "workflow_runs", side_effect=lambda repo, workflow, commit: [self.run_record(workflow)]):
+            module.verify_ci("bruceblink/LatestNews", self.commit)
+
+    def test_ci_fails_closed(self):
+        for changes in ({"status": "in_progress"}, {"conclusion": "failure"}, {"conclusion": "skipped"},
+                        {"head_sha": "b" * 40}, {"event": "pull_request"}, {"head_branch": "dev"},
+                        {"path": ".github/workflows/other.yml"}, {"head_repository": {"full_name": "other/fork"}}):
+            with self.subTest(changes=changes), patch.object(
+                module, "workflow_runs", side_effect=lambda repo, workflow, commit: [self.run_record(workflow, **changes)]
+            ):
+                with self.assertRaises(module.TagPreparationError):
+                    module.verify_ci("bruceblink/LatestNews", self.commit)
+        with patch.object(module, "workflow_runs", return_value=[]):
+            with self.assertRaises(module.TagPreparationError):
+                module.verify_ci("bruceblink/LatestNews", self.commit)
+
+    def test_newer_failed_run_blocks_old_success(self):
+        with patch.object(module, "workflow_runs", side_effect=lambda repo, workflow, commit: [
+            self.run_record(workflow, id=2, conclusion="failure"), self.run_record(workflow)
+        ]):
+            with self.assertRaises(module.TagPreparationError):
+                module.verify_ci("bruceblink/LatestNews", self.commit)
+
+    def test_ci_failure_never_creates_tag(self):
+        with patch.object(module, "current_commit", return_value=self.commit), \
+             patch.object(module, "package_version", return_value="0.8.3"), \
+             patch.object(module, "remote_commit", return_value=None), \
+             patch.object(module, "require_current_main"), \
+             patch.object(module, "verify_prepared_version"), \
+             patch.object(module, "verify_ci", side_effect=module.TagPreparationError("CI failure")), \
+             patch.object(module, "create_tag") as create:
+            with self.assertRaisesRegex(module.TagPreparationError, "CI failure"):
+                module.prepare("bruceblink/LatestNews", "v0.8.3")
+        create.assert_not_called()
+
+    def test_version_preparation_rejects_unreleased(self):
+        with patch.object(module, "package_version", return_value="0.8.3"), patch.object(
+            module, "command", side_effect=["当前源码版本为 `0.8.3`", "# Changelog\n## Unreleased\n## LatestNews 0.8.3"]
+        ):
+            with self.assertRaisesRegex(module.TagPreparationError, "CHANGELOG"):
+                module.verify_prepared_version("v0.8.3", self.commit)
+
+    def test_main_must_match_exact_commit(self):
+        with patch.object(module, "command", return_value=f"{'b' * 40}\trefs/heads/main"):
+            with self.assertRaises(module.TagPreparationError):
+                module.require_current_main(self.commit)
 
 
 if __name__ == "__main__":

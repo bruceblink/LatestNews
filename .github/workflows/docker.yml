@@ -1,11 +1,11 @@
-name: Publish Docker image
+name: Publish manual Docker candidate
 
 on:
   workflow_dispatch:
 
 jobs:
   build-docker:
-    name: Push Docker image to multiple registries
+    name: Push non-release Docker candidate
     runs-on: ubuntu-latest
     permissions:
       packages: write
@@ -32,6 +32,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: latest=false
+          tags: type=raw,value=manual-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Build and push
         uses: docker/build-push-action@v6

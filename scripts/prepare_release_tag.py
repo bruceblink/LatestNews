@@ -72,6 +72,56 @@ def remote_commit(tag):
     return refs.get(ref + "^{}", refs[ref])
 
 
+REQUIRED_WORKFLOWS = ("electron-desktop.yml", "e2e.yml", "release-guard.yml")
+
+
+def verify_prepared_version(tag, commit):
+    require(tag == f"v{package_version(commit)}", "标签版本与目标提交的 package.json version 不一致")
+    readme = command("git", "show", f"{commit}:README.md")
+    changelog = command("git", "show", f"{commit}:CHANGELOG.md")
+    require(f"当前源码版本为 `{tag[1:]}`" in readme, "README.md 源码版本不一致")
+    headings = re.findall(r"^## (.+)$", changelog, re.MULTILINE)
+    require(bool(headings) and headings[0] == f"LatestNews {tag[1:]}",
+            "CHANGELOG.md 首节必须为目标版本，不能保留未发布条目")
+
+
+def require_current_main(commit):
+    require(command("git", "ls-remote", "origin", "refs/heads/main") == f"{commit}\trefs/heads/main",
+            "只允许从远端 main 的当前版本准备提交创建新标签")
+
+
+def workflow_runs(repo, workflow, commit):
+    endpoint = f"repos/{repo}/actions/workflows/{workflow}/runs?branch=main&event=push&head_sha={commit}&per_page=100"
+    try:
+        data = json.loads(command("gh", "api", endpoint))
+        runs = data["workflow_runs"]
+        require(isinstance(runs, list) and data["total_count"] == len(runs),
+                f"{workflow}: 无法完整核对 CI 运行记录")
+        return runs
+    except (TagPreparationError, ValueError, KeyError, TypeError) as exc:
+        raise TagPreparationError(f"{workflow}: 无法读取完整 CI 证据") from exc
+
+
+def verify_ci(repo, commit):
+    """只接受目标 SHA 的 main push 工作流最新运行成功；PR/dispatch/旧 SHA 不替代。"""
+    require(re.fullmatch(r"[0-9a-f]{40}", commit), "目标提交 SHA 无效")
+    for workflow in REQUIRED_WORKFLOWS:
+        runs = workflow_runs(repo, workflow, commit)
+        require(bool(runs), f"{workflow}: 缺少目标提交的 main push CI")
+        for run in runs:
+            require(isinstance(run.get("id"), int) and
+                    run.get("head_sha") == commit and run.get("head_branch") == "main" and
+                    run.get("event") == "push" and
+                    run.get("path", "").split("@", 1)[0] == f".github/workflows/{workflow}" and
+                    run.get("repository", {}).get("full_name", "").lower() == repo.lower() and
+                    run.get("head_repository", {}).get("full_name", "").lower() == repo.lower(),
+                    f"{workflow}: CI 记录身份不匹配")
+        latest = max(runs, key=lambda run: run["id"])
+        require(latest.get("status") == "completed" and latest.get("conclusion") == "success",
+                f"{workflow}: 最新 CI 尚未成功 (run {latest['id']})")
+        print(f"Verified {workflow}: run {latest['id']} ({commit})")
+
+
 def create_tag(repo, tag, commit):
     token = os.environ.get("RELEASE_TAG_TOKEN", "")
     require(token, "缺少 RELEASE_TAG_TOKEN；请配置具有 Contents: write 的仓库 Secret")
@@ -103,6 +153,10 @@ def prepare(repo, tag):
         return existing, False
     commit = current_commit()
     require(tag == f"v{package_version(commit)}", "标签版本与目标提交的 package.json version 不一致")
+    require_current_main(commit)
+    verify_prepared_version(tag, commit)
+    verify_ci(repo, commit)
+    require_current_main(commit)
     create_tag(repo, tag, commit)
     require(remote_commit(tag) == commit, "标签创建后无法确认其提交指向")
     return commit, True
@@ -111,8 +165,21 @@ def prepare(repo, tag):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag")
+    parser.add_argument("--check-ci", action="store_true", help="只读核验已有标签的版本准备与 CI")
     args = parser.parse_args()
-    commit, created = prepare(os.environ["GITHUB_REPOSITORY"], args.tag)
+    repo = os.environ["GITHUB_REPOSITORY"]
+    if args.check_ci:
+        validate_tag(args.tag)
+        commit = remote_commit(args.tag)
+        require(commit is not None, "远端标签不存在")
+        verify_prepared_version(args.tag, commit)
+        verify_ci(repo, commit)
+        return
+    require(os.environ.get("GITHUB_REF") == "refs/heads/main", "手动发布只能从 main 启动")
+    validate_tag(args.tag)
+    if os.environ.get("SOURCE_RUN_ID"):
+        require(remote_commit(args.tag) is not None, "恢复发布必须使用已有远端标签")
+    commit, created = prepare(repo, args.tag)
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as stream:

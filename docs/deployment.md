@@ -105,11 +105,21 @@ services:
 
 ## Docker
 
-Use the published image for a normal self-hosted deployment:
+Use a verified published image for a normal self-hosted deployment. The sample Compose file uses the floating `latest` reference; for production, override it with the exact digest from an accepted GitHub Release. Do not infer a version or signature from the floating tag. See [Release specification](release.md) for the verification evidence.
 
 ```bash
 docker compose -f docker-compose.yml up -d
 ```
+
+For a pinned deployment, save a Compose override (replace the example digest with the verified digest):
+
+```yaml
+services:
+  latestnews:
+    image: ghcr.io/bruceblink/latestnews@sha256:<verified-digest>
+```
+
+Then run `docker compose -f docker-compose.yml -f compose.release.yml up -d`. Keep the same data volume and runtime environment.
 
 Use the local compose file when validating the Dockerfile before release:
 
@@ -207,6 +217,13 @@ the server entry.
 
 ## Pre-Release Checklist
 
+The [Release specification](release.md) defines version preparation, required main-push CI, official tags, artifact checks and recovery. This deployment checklist is complementary, not a substitute.
+
+- Verify the selected source SHA, GitHub Release immutability, version, asset list and SHA-256 checksums.
+- Verify the recorded GHCR index digest, amd64/arm64 manifests, exact tag-workflow Cosign identity and signature. Use the digest in production Compose; do not deploy a candidate tag.
+- Check desktop publisher signatures and macOS notarization where provided; an unsigned package must be labeled unsigned. An image signature does not sign desktop packages.
+- Back up persistent data; verify schema migration and recovery against an isolated copy. Never delete the named volume to recover a release.
+- Web/Pages deployments have independent commit and deployment IDs; record their actual health results and D1 binding checks. A successful Release is not proof of a production rollout.
 - `pnpm check` passes locally.
 - `pnpm build` passes when deployment config or build-time variables changed.
 - `git diff --check` reports no whitespace errors.

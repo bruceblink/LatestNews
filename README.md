@@ -10,7 +10,7 @@
 
 LatestNews 是一个以中文资讯聚合为核心的实时阅读应用。Web 与 Electron 桌面端共用页面、阅读功能和设置面板，支持自定义布局、统一 Feed、阅读历史、收藏和来源健康诊断。服务端支持 Node、Docker 和 Cloudflare Pages 部署。
 
-当前源码版本为 `0.9.1`。Web 可在网站部署后即时更新；桌面端使用 GitHub Releases 中实际发布的安装包。源码版本号不表示同版本安装包已经发布，桌面安装包版本以对应 Release 为准。
+当前源码版本为 `0.9.1`。Web 可在网站部署后即时更新；桌面端使用 GitHub Releases 中实际发布的安装包。源码版本号不表示同版本安装包已经发布，桌面安装包版本以对应 Release 为准。源码与正式版本的差异见 [CHANGELOG.md](./CHANGELOG.md)。
 
 | 使用方式 | 安装要求 | 新闻来源 | 更新方式 |
 | --- | --- | --- | --- |
@@ -225,7 +225,9 @@ docker compose -f docker-compose.yml up -d
 
 [GitHub Releases](https://github.com/bruceblink/LatestNews/releases) 提供 Windows 和 Linux 的 x64/ARM64 桌面包、macOS Apple Silicon 桌面包，以及 `LatestNews-<版本>-Web.zip` Node 部署包。普通用户使用上方的 [Web 入口或桌面安装步骤](#安装与使用)；自托管使用 [部署运维文档](./docs/deployment.md)。
 
-Docker 镜像发布到 `ghcr.io/bruceblink/latestnews`，支持 `linux/amd64` 和 `linux/arm64`。使用 Compose 时将镜像固定为已发布的版本，例如 `ghcr.io/bruceblink/latestnews:<版本>`。Web 站点部署与桌面安装包独立交付，不必等待所有平台完成打包后才更新网站。
+Docker 镜像发布到 `ghcr.io/bruceblink/latestnews`，支持 `linux/amd64` 和 `linux/arm64`。生产部署优先固定为正式 Release 记录的镜像 digest；版本标签和 `latest` 不是不可变身份。新发布流程要求候选镜像双架构运行检查及 Cosign 签名核验，再创建版本引用；稳定 Release 成功发布后才更新 `latest`。历史版本不能据此推定已经签名。
+
+Web 站点部署与桌面安装包独立交付，不必等待所有平台完成打包后才更新网站。维护者应遵循[正式 Release 规范](./docs/release.md)：先合并版本准备 PR，确认同一主线提交的 CI 全部通过，再创建 Tag；核验镜像、签名、更新清单与 GitHub Release 后才记为发布验收完成。`pnpm release` 只修改本地版本字段，不提交、不创建 Tag、不推送。
 
 ## 项目结构
 

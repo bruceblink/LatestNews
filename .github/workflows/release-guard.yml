@@ -7,6 +7,12 @@ on:
       - '.github/workflows/release-guard.yml'
       - 'scripts/immutable_release.py'
       - 'tests/test_immutable_release.py'
+      - 'scripts/prepare_release_tag.py'
+      - 'tests/test_prepare_release_tag.py'
+      - 'scripts/verify_release_image.sh'
+      - 'tests/test_verify_release_image.py'
+      - '.github/workflows/docker.yml'
+      - 'package.json'
   push:
     branches: [main]
     paths:
@@ -14,6 +20,12 @@ on:
       - '.github/workflows/release-guard.yml'
       - 'scripts/immutable_release.py'
       - 'tests/test_immutable_release.py'
+      - 'scripts/prepare_release_tag.py'
+      - 'tests/test_prepare_release_tag.py'
+      - 'scripts/verify_release_image.sh'
+      - 'tests/test_verify_release_image.py'
+      - '.github/workflows/docker.yml'
+      - 'package.json'
 
 permissions:
   contents: read
@@ -29,4 +41,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 -m unittest discover -s tests -p test_immutable_release.py -v
+      - run: python3 -m unittest discover -s tests -p 'test_*release*.py' -v
+      - run: bash -n scripts/verify_release_image.sh
