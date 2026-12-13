@@ -1,14 +1,15 @@
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { rm, mkdtemp } from "node:fs/promises";
+
+import { loadIsolatedMiniflare } from "./isolated-miniflare.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const miniflareDir = process.env.LATESTNEWS_MINIFLARE_DIR;
 if (!miniflareDir) throw new Error("Set LATESTNEWS_MINIFLARE_DIR.");
-const { Miniflare } = createRequire(join(resolve(miniflareDir), "package.json"))("miniflare");
+const Miniflare = loadIsolatedMiniflare(miniflareDir);
 const dir = await mkdtemp(join(tmpdir(), "latestnews-n3g2-d1-"));
 let mf, db, calls = 0, failCollection = false;
 let outboundGate;

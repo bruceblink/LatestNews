@@ -1,10 +1,10 @@
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 import { rm, mkdtemp, readFile } from "node:fs/promises";
 
+import { loadIsolatedMiniflare } from "./isolated-miniflare.mjs";
 import { ArticleIndex } from "../../server/database/article-index.ts";
 import { createRequestD1Database } from "../../server/database/request-d1.ts";
 import { ftsIsInconsistent } from "../../server/database/article-recovery.ts";
@@ -13,7 +13,7 @@ import { acquireMaintenanceLease, releaseMaintenanceLease } from "../../server/d
 
 const root=fileURLToPath(new URL("../..",import.meta.url));
 const config=JSON.parse(await readFile(join(root,"wrangler.json"),"utf8"));
-const {Miniflare}=createRequire(join(resolve(process.env.LATESTNEWS_MINIFLARE_DIR),"package.json"))("miniflare");
+const Miniflare = loadIsolatedMiniflare(process.env.LATESTNEWS_MINIFLARE_DIR);
 const dir=await mkdtemp(join(tmpdir(),"ln-maintenance-d1-"));
 const token="isolated-maintenance-fixture-token";
 const options={

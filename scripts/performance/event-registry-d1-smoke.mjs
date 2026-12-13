@@ -1,14 +1,14 @@
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import process from "node:process";
 import { createDatabase } from "db0";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { join, resolve } from "node:path";
-import { createRequire } from "node:module";
 import d1Connector from "db0/connectors/cloudflare-d1";
 import { rm, mkdtemp, readFile } from "node:fs/promises";
 
 import { Cache } from "../../server/database/cache-store.ts";
+import { loadIsolatedMiniflare } from "./isolated-miniflare.mjs";
 import { ArticleIndex } from "../../server/database/article-index.ts";
 import { assignReviewedEvent } from "../../server/database/article-event-governance.ts";
 import { reconcileArticleEventId } from "../../server/database/article-event-identity.ts";
@@ -19,7 +19,7 @@ import { repairFtsPage, beginFtsRepair, ftsIsInconsistent } from "../../server/d
 // dependencies and the repository lockfile remain unchanged.
 const miniflareDir = process.env.LATESTNEWS_MINIFLARE_DIR;
 if (!miniflareDir) throw new Error("Set LATESTNEWS_MINIFLARE_DIR to an isolated Miniflare installation directory.");
-const { Miniflare } = createRequire(join(resolve(miniflareDir), "package.json"))("miniflare");
+const Miniflare = loadIsolatedMiniflare(miniflareDir);
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const config = JSON.parse(await readFile(join(root, "wrangler.json"), "utf8"));
 const dir = await mkdtemp(join(tmpdir(), "latestnews-event-d1-"));
