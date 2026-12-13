@@ -2,6 +2,7 @@ import type { SourceResponseStatus } from "@shared/source-response-status";
 
 import { articleTimestamp } from "./article-time";
 
+import type { SourceQualityDeployment } from "./source-quality-deployment";
 import type { SourceQualityWatchlistEntry } from "./source-quality-watchlist";
 
 export const SOURCE_QUALITY_SAMPLE_TIMEOUT_MS = 20_000;
@@ -18,6 +19,7 @@ export interface SourceQualitySamplingRun {
     nodeVersion: string;
     intervalMs: number;
     timeoutMs: number;
+    deployment?: SourceQualityDeployment;
 }
 
 export interface SourceQualitySampleRecord {
@@ -76,6 +78,7 @@ export async function sampleSourceQuality(
     try {
         const response = await fetchImpl(url, {
             headers: { accept: "application/json" },
+            redirect: "error",
             signal: controller.signal,
         });
         if (!response.ok) {
