@@ -4,11 +4,15 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { sourceQualityWatchlist } from "../../shared/source-quality-watchlist";
 import { createSourceQualityWindowReport } from "../../shared/source-quality-window";
 import { parseSourceQualitySampleRecords } from "../../shared/source-quality-records";
+import { normalizeSourceQualitySampleOrigin } from "../../shared/source-quality-sampling";
+import { createSourceQualityAdmissionReport } from "../../shared/source-quality-admission";
+import { parseSourceQualityDeploymentProof } from "../../shared/source-quality-deployment";
 
 interface ReportCommandOptions {
     input: string;
     output: string;
     origin?: string;
+    deploymentProof?: string;
     from?: number;
     to?: number;
 }
@@ -25,16 +29,32 @@ if (options.help) {
 const inputPath = resolve(process.cwd(), options.input);
 const outputPath = resolve(process.cwd(), options.output);
 const records = parseSourceQualitySampleRecords(await readFile(inputPath, "utf8"));
+const deployment = options.deploymentProof
+    ? parseSourceQualityDeploymentProof(JSON.parse(await readFile(resolve(options.deploymentProof), "utf8")))
+    : undefined;
+if (deployment && options.origin && normalizeSourceQualitySampleOrigin(options.origin) !== deployment.origin) {
+    throw new Error("Report origin does not match the pinned deployment proof.");
+}
 const report = createSourceQualityWindowReport(records, {
     expectedSources: sourceQualityWatchlist,
-    origin: options.origin,
+    origin: deployment?.origin ?? options.origin,
     from: options.from,
     to: options.to,
 });
+const acceptance = deployment
+    ? createSourceQualityAdmissionReport(records, {
+          deployment,
+          expectedSources: sourceQualityWatchlist,
+          from: options.from,
+          to: options.to,
+          generatedAt: report.generatedAt,
+      })
+    : { status: "not-evaluated", reason: "No pinned deployment proof; descriptive metrics only." };
 await mkdir(dirname(outputPath), { recursive: true });
-await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+await writeFile(outputPath, `${JSON.stringify({ ...report, acceptance }, null, 2)}\n`, "utf8");
 console.info(`[source-quality] summarized ${report.sampleCount} samples for ${report.sources.length} source windows`);
-console.info(`[source-quality] report=${outputPath}`);
+console.info(`[source-quality] report=${outputPath} acceptance=${acceptance.status}`);
+if (deployment && acceptance.status !== "eligible-for-review") process.exitCode = 2;
 
 function parseOptions(args: string[]) {
     const parsed: ReportCommandOptions & { help?: boolean } = {
@@ -56,6 +76,7 @@ function parseOptions(args: string[]) {
         if (name === "--input") parsed.input = value;
         else if (name === "--output") parsed.output = value;
         else if (name === "--origin") parsed.origin = value;
+        else if (name === "--deployment-proof") parsed.deploymentProof = value;
         else if (name === "--from") parsed.from = parseTimestamp(name, value);
         else if (name === "--to") parsed.to = parseTimestamp(name, value);
         else throw new Error(`Unknown option ${name}.`);
@@ -79,7 +100,9 @@ Options:
   --input path             JSONL sample file (default: ${DEFAULT_INPUT})
   --output path            JSON report file (default: ${DEFAULT_OUTPUT})
   --origin https://...     Include only one normalized sampling origin
+  --deployment-proof path  Evaluate C5 against one pinned Pages deployment; otherwise descriptive only
   --from ISO-timestamp     Include samples at or after this time (timezone required)
   --to ISO-timestamp       Include samples at or before this time (default: now)
+Pinned reports write evidence before returning exit code 2 when not eligible for review.
 `);
 }

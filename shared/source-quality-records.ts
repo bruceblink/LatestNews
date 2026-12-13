@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { sourceQualityDeploymentSchema } from "./source-quality-deployment";
 import { normalizeSourceQualitySampleOrigin } from "./source-quality-sampling";
 
 import type { SourceQualitySampleRecord } from "./source-quality-sampling";
@@ -14,6 +15,7 @@ const samplingRunSchema = z.object({
     nodeVersion: z.string().regex(/^v\d+\.\d+\.\d+(?:[-+][A-Za-z0-9.-]+)?$/),
     intervalMs: z.number().int().nonnegative(),
     timeoutMs: z.number().int().positive(),
+    deployment: sourceQualityDeploymentSchema.optional(),
 });
 const sampleRecordSchema = z
     .object({

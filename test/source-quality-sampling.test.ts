@@ -113,6 +113,17 @@ describe("source quality sampling", () => {
         expect(result.error).toContain("exceeds 10 bytes");
     });
 
+    it("never follows a deployment redirect", async () => {
+        const result = await sampleSourceQuality(source, {
+            origin: "https://12345678.latestnews-6sz.pages.dev",
+            fetchImpl: async (_url, init) => {
+                expect(init?.redirect).toBe("error");
+                throw new TypeError("redirect rejected");
+            },
+        });
+        expect(result).toMatchObject({ status: "error", itemCount: 0 });
+    });
+
     it("maps an aborted request to a timeout record", async () => {
         const result = await sampleSourceQuality(source, {
             origin: "http://localhost:3000",

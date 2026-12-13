@@ -3,8 +3,8 @@ import { promisify } from "node:util";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
-import { rm, mkdtemp, readFile } from "node:fs/promises";
 import { it, expect, describe, afterAll, beforeAll } from "vitest";
+import { rm, mkdtemp, readFile, writeFile } from "node:fs/promises";
 
 import { parseSourceQualitySampleRecords } from "../shared/source-quality-records";
 
@@ -78,6 +78,7 @@ describe("source quality commands", () => {
             sampleCount: 2,
             origins: [origin],
             unattributedSampleCount: 0,
+            acceptance: { status: "not-evaluated" },
             samplingRuns: [records[0]!.run],
         });
         expect(report.sources).toHaveLength(11);
@@ -92,6 +93,58 @@ describe("source quality commands", () => {
         await expect(run(sampleScript, ["--origin", "https://news.example.com", "--interval-ms", "0"])).rejects.toThrow(
             "at least 900000 ms"
         );
+    });
+
+    it("rejects a mutable origin before sampling and exposes strict admission separately", async () => {
+        const pinnedOrigin = "https://12345678.latestnews-6sz.pages.dev";
+        const proofPath = join(directory, "deployment.json");
+        const input = join(directory, "pinned-samples.jsonl");
+        const output = join(directory, "pinned-report.json");
+        await writeFile(
+            proofPath,
+            JSON.stringify({
+                success: true,
+                result: {
+                    id: "12345678-1234-4234-8234-123456789abc",
+                    short_id: "12345678",
+                    project_name: "latestnews",
+                    url: pinnedOrigin,
+                    is_skipped: false,
+                    latest_stage: { name: "deploy", status: "success", ended_on: "2020-01-01T00:00:00Z" },
+                    deployment_trigger: {
+                        type: "github:push",
+                        metadata: { commit_hash: "a".repeat(40), commit_dirty: false },
+                    },
+                    source: { type: "github", config: { owner: "bruceblink", repo_name: "LatestNews" } },
+                },
+            })
+        );
+        await expect(run(sampleScript, ["--deployment-proof", proofPath, "--origin", origin])).rejects.toThrow(
+            "does not match the pinned deployment proof"
+        );
+        await writeFile(input, "");
+        await expect(
+            run(reportScript, ["--deployment-proof", proofPath, "--input", input, "--output", output])
+        ).rejects.toMatchObject({ code: 2 });
+        const report = JSON.parse(await readFile(output, "utf8"));
+        expect(report.acceptance).toMatchObject({
+            status: "insufficient-data",
+            deployment: { origin: pinnedOrigin },
+            admittedCount: 0,
+        });
+        expect(report.acceptance.sources).toHaveLength(11);
+        await expect(
+            run(reportScript, [
+                "--deployment-proof",
+                proofPath,
+                "--origin",
+                origin,
+                "--input",
+                input,
+                "--output",
+                output,
+            ])
+        ).rejects.toThrow("does not match the pinned deployment proof");
     });
 
     it("requires explicit timezone information for report boundaries", async () => {
