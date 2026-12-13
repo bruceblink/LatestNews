@@ -235,3 +235,8 @@ If the runtime log reports Cannot read properties of undefined (reading 'split')
 #### 来源并发配置
 
 可选 LATESTNEWS_SOURCE_MAX_CONCURRENT，允许 1–16 的十进制整数，未设置时默认 8。无效非空值在初始化时拒绝。用于受控对照或明确容量策略；生产默认值、队列和每 Origin 并发限制未变。
+
+
+### 网络安全来源与升级兼容
+
+新内置安全客（`anquanke`）与嘶吼（`4hou`）使用发布方 RSS，刷新间隔为 30 分钟。明确的无时区发布时间按北京时间（UTC+8）解释，显式时区优先；不使用采集时间补齐缺失值。旧 FreeBuf（`freebuf`、`org.latestnews.freebuf`）不再提供采集或动态来源注册；不需要执行数据库清理。Electron 既有用户保留插件文件及其他启用选择，可在设置中手动启用两个新增包。独立外部插件目录保持用户管理，宿主忽略已退役的内置插件。未修改生产绑定或配置。

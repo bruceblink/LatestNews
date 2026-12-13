@@ -1,0 +1,24 @@
+{
+    "now": "2026-10-19T00:00:00.000Z",
+    "responses": {
+        "https://api.anquanke.com/data/v1/rss": {
+            "status": 200,
+            "headers": {
+                "content-type": "application/rss+xml"
+            },
+            "bodyFile": "fixture.xml"
+        }
+    },
+    "cases": [
+        {
+            "sourceId": "anquanke",
+            "expectedItems": [
+                {
+                    "title": "Security RSS fixture",
+                    "url": "https://www.anquanke.com/post/id/123",
+                    "publishedAt": 1792278000000
+                }
+            ]
+        }
+    ]
+}

@@ -3,8 +3,8 @@ import { it, expect, describe } from "vitest";
 import { getSourceQualityWatchlistEntry } from "../shared/source-quality-watchlist";
 import { sampleSourceQuality, normalizeSourceQualitySampleOrigin } from "../shared/source-quality-sampling";
 
-const source = getSourceQualityWatchlistEntry("freebuf");
-if (!source) throw new Error("freebuf must remain in the source quality watchlist");
+const source = getSourceQualityWatchlistEntry("anquanke");
+if (!source) throw new Error("anquanke must remain in the source quality watchlist");
 
 describe("source quality sampling", () => {
     it("accepts HTTPS origins and localhost HTTP origins only", () => {
@@ -37,7 +37,7 @@ describe("source quality sampling", () => {
         expect(result).toMatchObject({
             sampledAt,
             origin: "http://127.0.0.1:3000",
-            sourceId: "freebuf",
+            sourceId: "anquanke",
             status: "success",
             itemCount: 2,
             newestPublishedAt: sampledAt - 30_000,

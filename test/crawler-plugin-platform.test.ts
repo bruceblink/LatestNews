@@ -10,6 +10,7 @@ import { createDynamicSourceId } from "../shared/dynamic-source-id";
 import { defineCrawlerPlugin } from "../crawler-platform/sdk/plugin";
 import { CrawlerPlatformError } from "../crawler-platform/core/errors";
 import { normalizeCrawlerItems } from "../crawler-platform/core/output";
+import { fourhouPlugin } from "../crawler-platform/plugins/4hou/plugin";
 import { pcbetaPlugin } from "../crawler-platform/plugins/pcbeta/plugin";
 import { juejinPlugin } from "../crawler-platform/plugins/juejin/plugin";
 import { CrawlerPluginRegistry } from "../crawler-platform/core/registry";
@@ -17,7 +18,7 @@ import { createLegacyUrlHashId } from "../crawler-platform/sdk/legacy-id";
 import { createNodeCrawlerHost } from "../crawler-platform/host/node-host";
 import { createReplayHttp } from "../crawler-platform/testing/replay-http";
 import { rssExamplePlugin } from "../crawler-platform/examples/rss/plugin";
-import { freebufPlugin } from "../crawler-platform/plugins/freebuf/plugin";
+import { anquankePlugin } from "../crawler-platform/plugins/anquanke/plugin";
 import { htmlExamplePlugin } from "../crawler-platform/examples/html/plugin";
 import { jsonExamplePlugin } from "../crawler-platform/examples/json/plugin";
 import { parseCrawlerPluginManifest } from "../crawler-platform/sdk/manifest";
@@ -170,8 +171,12 @@ describe("crawler plugin SDK and core", () => {
             { directory: join(fixtureRoot, "rss"), manifest: rssExamplePlugin.manifest },
             { directory: join(fixtureRoot, "performance"), manifest: performanceExamplePlugin.manifest },
             {
-                directory: join(process.cwd(), "crawler-platform", "plugins", "freebuf"),
-                manifest: freebufPlugin.manifest,
+                directory: join(process.cwd(), "crawler-platform", "plugins", "anquanke"),
+                manifest: anquankePlugin.manifest,
+            },
+            {
+                directory: join(process.cwd(), "crawler-platform", "plugins", "4hou"),
+                manifest: fourhouPlugin.manifest,
             },
             {
                 directory: join(process.cwd(), "crawler-platform", "plugins", "juejin"),
@@ -220,6 +225,28 @@ describe("crawler plugin SDK and core", () => {
             );
         } finally {
             await rm(outputParent, { recursive: true, force: true });
+        }
+    });
+
+    it("ignores a retired enabled FreeBuf package without blocking other source plugins", async () => {
+        const directory = await mkdtemp(join(tmpdir(), "latestnews-retired-source-"));
+        try {
+            await bundlePluginPackage(
+                join(process.cwd(), "crawler-platform", "plugins", "anquanke"),
+                join(directory, "org.latestnews.anquanke")
+            );
+            const runtime = createServerCrawlerPluginRuntime({
+                pluginDirectory: directory,
+                enabledPluginIds: ["org.latestnews.freebuf", "org.latestnews.anquanke"],
+                acceptedSourceIds: new Set(["anquanke"]),
+                workerPath: join(process.cwd(), "crawler-platform", "runtime", "worker-entry.mjs"),
+            });
+            expect(runtime.listSourceIds()).toEqual(["anquanke"]);
+            expect(runtime.hasSource("freebuf" as SourceID)).toBe(false);
+            expect(runtime.hasSource(createDynamicSourceId("org.latestnews.freebuf", "freebuf"))).toBe(false);
+            runtime.dispose();
+        } finally {
+            await rm(directory, { recursive: true, force: true });
         }
     });
 

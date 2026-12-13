@@ -44,7 +44,7 @@ describe("source quality commands", () => {
             "--origin",
             origin,
             "--source",
-            "freebuf,freebuf",
+            "anquanke,anquanke",
             "--samples",
             "2",
             "--interval-ms",
@@ -80,7 +80,7 @@ describe("source quality commands", () => {
             unattributedSampleCount: 0,
             samplingRuns: [records[0]!.run],
         });
-        expect(report.sources).toHaveLength(10);
+        expect(report.sources).toHaveLength(11);
         expect(
             report.sources.every(
                 (source: { assessment: { status: string } }) => source.assessment.status === "insufficient-data"

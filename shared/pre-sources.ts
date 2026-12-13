@@ -458,13 +458,23 @@ export const originSources = {
             },
         },
     },
-    freebuf: {
-        name: "Freebuf",
+    anquanke: {
+        name: "安全客",
         column: "china",
         title: "网络安全",
         color: "green",
         type: "hottest",
-        home: "https://www.freebuf.com/",
+        home: "https://www.anquanke.com/",
+        interval: Time.Common,
+    },
+    "4hou": {
+        name: "嘶吼",
+        column: "china",
+        title: "网络安全",
+        color: "orange",
+        type: "hottest",
+        home: "https://www.4hou.com/",
+        interval: Time.Common,
     },
     seebug: {
         name: "Seebug Paper",

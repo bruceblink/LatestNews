@@ -4,6 +4,7 @@ import { statSync, existsSync, readdirSync, readFileSync, realpathSync } from "n
 import { CrawlerPlatformError } from "../core/errors";
 import { createCrawlerTaskQueue } from "./task-queue";
 import { parseCrawlerPluginManifest } from "../sdk/manifest";
+import { isRetiredBuiltinCrawlerPlugin } from "../builtin-plugins";
 import { createDynamicSourceId } from "../../shared/dynamic-source-id";
 import { parseCrawlerJson, verifyCrawlerPluginArtifact, resolveInstalledPluginPackage } from "./plugin-package";
 
@@ -67,7 +68,10 @@ export function createCrawlerPluginProvider(options: CrawlerPluginProviderOption
         throw new Error("Enabled plugin IDs must be nonempty and unique.");
     }
 
-    const sources = loadPluginSources(options, enabledIds);
+    const sources = loadPluginSources(
+        options,
+        new Set([...enabledIds].filter((id) => !isRetiredBuiltinCrawlerPlugin(id)))
+    );
     const queue = createCrawlerTaskQueue({
         maxConcurrent: options.maxConcurrent ?? 4,
         maxQueued: options.maxQueued ?? 64,

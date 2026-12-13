@@ -1,8 +1,8 @@
 import { vi, it, expect, describe } from "vitest";
 
 import { genSources } from "../shared/pre-sources";
-import { FREEBUF_RSS_URL } from "../server/sources/freebuf";
 import { XIANZHISHE_RSS_URL } from "../server/sources/xianzhishe";
+import { securityRssSources } from "../crawler-platform/sdk/security-rss";
 import { SPUTNIK_TIMELINE_URL, fetchSputnikNewsItems } from "../server/sources/sputniknewscn";
 import { fetchHackerNewsItems, HACKER_NEWS_FRONT_PAGE_URL } from "../server/sources/hackernews";
 import { BILIBILI_HOT_SEARCH_URL, fetchBilibiliHotSearchItems } from "../server/sources/bilibili";
@@ -14,7 +14,8 @@ type SourceFetcher = typeof myFetch;
 
 describe("source adapter regressions", () => {
     it("uses stable feed endpoints for security news sources", () => {
-        expect(FREEBUF_RSS_URL).toBe("https://www.freebuf.com/rss");
+        expect(securityRssSources.anquanke.url).toBe("https://api.anquanke.com/data/v1/rss");
+        expect(securityRssSources["4hou"].url).toBe("https://www.4hou.com/feed");
         expect(XIANZHISHE_RSS_URL).toBe("https://xz.aliyun.com/feed/");
     });
 
@@ -153,6 +154,8 @@ describe("source adapter regressions", () => {
 
         expect(sources).not.toHaveProperty("mktnews");
         expect(sources).not.toHaveProperty("mktnews-flash");
-        expect(sources.freebuf).not.toHaveProperty("desc");
+        expect(sources).not.toHaveProperty("freebuf");
+        expect(sources.anquanke).toMatchObject({ name: "安全客", column: "china", interval: 1800000 });
+        expect(sources["4hou"]).toMatchObject({ name: "嘶吼", column: "china", interval: 1800000 });
     });
 });

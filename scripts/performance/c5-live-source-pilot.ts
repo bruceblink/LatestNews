@@ -3,14 +3,15 @@
 import { articleTimestamp } from "../../shared/article-time";
 import { fetchJuejinItems } from "../../server/sources/juejin";
 import { describeSourceError } from "../../shared/source-error";
-import { fetchFreebufItems } from "../../server/sources/freebuf";
 import { myFetch, legacySourceSignal } from "../../server/utils/fetch";
+import { fetchSecurityRssItems } from "../../server/utils/security-rss-source";
 
 const startedAt = new Date().toISOString();
 const now = Date.now();
 const fetchOnce: typeof myFetch = (url, options) => myFetch(url, { ...options, retry: 0, redirect: "error" });
 const sources = [
-    ["freebuf", () => fetchFreebufItems(fetchOnce)],
+    ["anquanke", () => fetchSecurityRssItems("anquanke", fetchOnce)],
+    ["4hou", () => fetchSecurityRssItems("4hou", fetchOnce)],
     ["juejin", () => fetchJuejinItems(fetchOnce, now)],
 ] as const;
 const samples = [];

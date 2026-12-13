@@ -1,0 +1,24 @@
+{
+    "now": "2026-10-19T00:00:00.000Z",
+    "responses": {
+        "https://www.4hou.com/feed": {
+            "status": 200,
+            "headers": {
+                "content-type": "application/rss+xml"
+            },
+            "bodyFile": "fixture.xml"
+        }
+    },
+    "cases": [
+        {
+            "sourceId": "4hou",
+            "expectedItems": [
+                {
+                    "title": "Security RSS fixture",
+                    "url": "https://www.4hou.com/posts/Fixture1",
+                    "publishedAt": 1792306800000
+                }
+            ]
+        }
+    ]
+}

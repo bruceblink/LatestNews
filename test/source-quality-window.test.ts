@@ -9,7 +9,7 @@ function sample(overrides: Partial<SourceQualitySampleRecord> = {}): SourceQuali
     return {
         sampledAt: 1_000,
         origin: "https://news.example.com",
-        sourceId: "freebuf",
+        sourceId: "anquanke",
         kind: "rss",
         purpose: "RSS adapter",
         durationMs: 20,
@@ -37,7 +37,7 @@ describe("source quality window", () => {
             origins: ["https://news.example.com"],
             sources: [
                 {
-                    sourceId: "freebuf",
+                    sourceId: "anquanke",
                     sampleCount: 3,
                     successfulSampleCount: 2,
                     failedSampleCount: 1,

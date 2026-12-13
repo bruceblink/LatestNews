@@ -70,7 +70,8 @@ The reviewed catalog now includes three static source migrations:
 
 | Source | Adapter | Fixture | Compatibility contract |
 | --- | --- | --- | --- |
-| `freebuf` | RSS | `plugins/freebuf` | Existing source ID and URL hash |
+| `anquanke` | RSS | `plugins/anquanke` | Publisher permalink GUID and URL hash |
+| `4hou` | RSS | `plugins/4hou` | Publisher article link and URL hash |
 | `juejin` | JSON | `plugins/juejin` | Existing source ID and article URL |
 | `hackernews` | HTML | `plugins/hackernews` | Existing source ID, item URL, and score metadata |
 
@@ -90,7 +91,7 @@ Pages Functions do not install or execute local plugin packages. The Web client 
 
 The desktop renderer asks the main process for enabled local source IDs. The desktop uses the configured remote API for source items and batches in auto mode. Network failures and 5xx responses fall back to supported local plugins. The desktop leaves 401, 403, 429 and successful empty responses as returned. An empty remote origin selects local-only reading. The renderer sends the source ID through IPC. The main process accepts source IDs and rejects plugin paths and commands.
 
-`pnpm electron:plugins` builds four reviewed standalone packages: Pcbeta, FreeBuf, Juejin and Hacker News. Desktop build and dev commands run this step. Windows, macOS and Linux packages carry them outside `app.asar` under `resources/crawler-platform/builtin-plugins/`. A fresh plugin store installs and enables all four before source discovery. Existing stores receive only missing packages, without changing active versions, pins or enabled settings. An explicit `LATESTNEWS_CRAWLER_PLUGIN_DIR` remains operator-managed and skips seeding. Missing or invalid shipped resources do not prevent remote reading.
+`pnpm electron:plugins` builds five reviewed standalone packages: Pcbeta, Anquanke, 4hou, Juejin and Hacker News. Desktop build and dev commands run this step. Windows, macOS and Linux packages carry them outside `app.asar` under `resources/crawler-platform/builtin-plugins/`. A fresh plugin store installs and enables all five before source discovery. Existing stores receive only missing packages, without changing active versions, pins or other enabled settings. The retired first-party FreeBuf package is disabled in managed stores, rejected by the enable command, and ignored by both hosts (including stale external settings); installed files and historical data are retained. Existing profiles can explicitly enable the new packages. An explicit `LATESTNEWS_CRAWLER_PLUGIN_DIR` remains operator-managed and skips seeding. Missing or invalid shipped resources do not prevent remote reading.
 
 Use the same CLI store format for the desktop user's data directory:
 

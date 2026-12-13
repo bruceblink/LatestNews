@@ -6,6 +6,7 @@ import { statSync, lstatSync, existsSync, readdirSync, readFileSync, realpathSyn
 
 import { CrawlerPlatformError } from "../core/errors";
 import { parseCrawlerPluginManifest } from "../sdk/manifest";
+import { isRetiredBuiltinCrawlerPlugin } from "../builtin-plugins";
 import {
     parseCrawlerJson,
     createCrawlerPluginArtifact,
@@ -135,6 +136,8 @@ export async function installCrawlerPluginPackage(
 /** Enable a package only after a valid active or legacy bundle is present. */
 export async function setCrawlerPluginEnabled(storeRoot: string, pluginId: string, enabled: boolean) {
     assertPluginId(pluginId);
+    if (enabled && isRetiredBuiltinCrawlerPlugin(pluginId))
+        throw new Error("This first-party crawler plugin has been retired.");
     const root = resolve(storeRoot);
     if (!findCurrentPlugin(root, pluginId)) throw new Error(`Plugin ${pluginId} is not installed.`);
 

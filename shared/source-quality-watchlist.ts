@@ -13,7 +13,8 @@ export interface SourceQualityWatchlistEntry {
  * The list covers the migrated RSS, JSON, and HTML adapters plus common hot-list sources.
  */
 export const sourceQualityWatchlist = [
-    { id: "freebuf", kind: "rss", purpose: "RSS adapter" },
+    { id: "anquanke", kind: "rss", purpose: "RSS adapter" },
+    { id: "4hou", kind: "rss", purpose: "RSS adapter" },
     { id: "juejin", kind: "json", purpose: "JSON adapter" },
     { id: "hackernews", kind: "json", purpose: "Default server JSON adapter; optional trusted HTML plugin" },
     { id: "github", kind: "html", purpose: "HTML trending source" },

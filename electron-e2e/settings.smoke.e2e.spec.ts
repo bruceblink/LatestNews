@@ -55,9 +55,9 @@ test("installs and discovers all bundled sources in a fresh desktop profile", as
             window.latestNewsDesktop?.getCrawlerSourceHealthSummary?.(),
         ])
     );
-    expect(sourceIds?.sort()).toEqual(["freebuf", "hackernews", "juejin", "pcbeta-windows11"]);
+    expect(sourceIds?.sort()).toEqual(["4hou", "anquanke", "hackernews", "juejin", "pcbeta-windows11"]);
     expect(metadata).toBeInstanceOf(Array);
-    expect(health).toMatchObject({ total: 4, healthy: 0, failing: 0, idle: 4 });
+    expect(health).toMatchObject({ total: 5, healthy: 0, failing: 0, idle: 5 });
     expect(health?.sources.every((source) => source.status === "idle")).toBe(true);
     const pluginRoot = join(userDataDirectory, "crawler-plugins");
     const settings = JSON.parse(await readFile(join(pluginRoot, "enabled.json"), "utf8"));
