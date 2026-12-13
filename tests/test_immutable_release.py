@@ -273,6 +273,52 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.api.calls[-1], 'publish')
         self.assertEqual(self.api.calls.count('create'), 1)
 
+    def test_new_draft_delayed_visibility_is_retried_without_duplicate_creation(self):
+        self.tag()
+        original = self.api.release
+        remaining = 3
+
+        def delayed(tag):
+            nonlocal remaining
+            if self.api.draft is not None and remaining:
+                remaining -= 1
+                return None
+            return original(tag)
+
+        with patch.object(self.api, 'release', side_effect=delayed), patch('time.sleep') as sleep:
+            self.finalize()
+        self.assertEqual(sleep.call_count, 3)
+        self.assertEqual(self.api.calls.count('create'), 1)
+        self.assertEqual(len(self.api.remote_assets), 18)
+        self.assertTrue(self.api.draft['immutable'])
+
+    def test_new_draft_never_visible_fails_without_duplicate_creation_or_upload(self):
+        self.tag()
+        with patch.object(self.api, 'release', return_value=None), patch('time.sleep') as sleep:
+            with self.assertRaisesRegex(r.ReleaseError, 'Draft creation could not be confirmed'):
+                self.finalize()
+        self.assertGreater(sleep.call_count, 0)
+        self.assertEqual(self.api.calls.count('create'), 1)
+        self.assertNotIn('publish', self.api.calls)
+        self.assertEqual(self.api.remote_assets, [])
+        self.assertTrue(self.api.draft['draft'])
+
+    def test_new_draft_wrong_marker_is_not_retried_or_uploaded(self):
+        self.tag()
+        original = self.api.create
+
+        def conflicting(tag, notes):
+            original(tag, notes)
+            self.api.draft['body'] = 'Unrelated provenance'
+
+        with patch.object(self.api, 'create', side_effect=conflicting), patch('time.sleep') as sleep:
+            with self.assertRaisesRegex(r.ReleaseError, 'matching source'):
+                self.finalize()
+        sleep.assert_not_called()
+        self.assertEqual(self.api.calls.count('create'), 1)
+        self.assertEqual(self.api.remote_assets, [])
+        self.assertNotIn('publish', self.api.calls)
+
     def test_matching_partial_draft_is_resumed_without_overwrite(self):
         self.tag()
         self.draft()
