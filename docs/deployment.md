@@ -217,7 +217,7 @@ the server entry.
 
 ## Pre-Release Checklist
 
-Preparation baseline (2026-12-13): candidate v0.9.2; latest verified release at preparation time v0.9.1. Developer admission requires local Node/Pages/Electron compilation, existing regression tests and CI. Remote D1, seven-day public source observation and physical desktop installation/upgrade/uninstallation are optional operational evidence, not preparation blockers. Production rollout and actual remote migration are separately verified before claiming production acceptance. Preserve the existing release matrix, image and artifact integrity checks.
+Preparation baseline (2026-12-13): candidate v0.9.3; latest verified release at preparation time v0.9.1. The v0.9.2 tag is retained as an unpublished candidate (no release assets). Developer admission requires local Node/Pages/Electron compilation, existing regression tests and CI. Remote D1, seven-day public source observation and physical desktop installation/upgrade/uninstallation are optional operational evidence, not preparation blockers. Production rollout and actual remote migration are separately verified before claiming production acceptance. Preserve the existing release matrix, image and artifact integrity checks.
 
 The [Release specification](release.md) defines version preparation, required main-push CI, official tags, artifact checks and recovery. This deployment checklist is complementary, not a substitute.
 

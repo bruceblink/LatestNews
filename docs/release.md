@@ -37,7 +37,7 @@ Tag 只能在版本准备 PR 合并后创建。核对远端 main 的目标完整
 
 ### 经授权的本地 Tag 创建
 
-用户明确自行创建 Tag 时，允许使用以下只读预检后的本地流程；创建者仍须拥有仓库规则允许的权限，不能修改保护规则绕过权限。预检不创建引用，检查当前分支、干净工作区、本地/远端 Tag 不存在、版本与文档、精确远端 main SHA 及三个最新 main push CI。须在已合并版本准备 PR 后执行。示例为 v0.9.2：
+用户明确自行创建 Tag 时，允许使用以下只读预检后的本地流程；创建者仍须拥有仓库规则允许的权限，不能修改保护规则绕过权限。预检不创建引用，检查当前分支、干净工作区、本地/远端 Tag 不存在、版本与文档、精确远端 main SHA 及三个最新 main push CI。须在已合并版本准备 PR 后执行。示例为 v0.9.3：
 
 ```bash
 git switch main
@@ -45,15 +45,17 @@ git pull --ff-only origin main
 git fetch origin --tags
 gh auth status
 target_sha=$(git rev-parse HEAD)
-GITHUB_REPOSITORY=bruceblink/LatestNews python3 scripts/prepare_release_tag.py --check-prepared v0.9.2 &&
+GITHUB_REPOSITORY=bruceblink/LatestNews python3 scripts/prepare_release_tag.py --check-prepared v0.9.3 &&
   test "$(git rev-parse HEAD)" = "$target_sha" &&
-  git tag v0.9.2 "$target_sha" &&
-  git push origin refs/tags/v0.9.2
+  git tag v0.9.3 "$target_sha" &&
+  git push origin refs/tags/v0.9.3
 ```
 
 仅在预检通过后创建并推送，立即核对远端 Tag 指向与预检输出的提交一致。不要与自动创建 Tag 的 workflow_dispatch 并行执行。推送失败时不移动或强制覆盖任何标签，先核对远端引用及权限。Tag push 仍经正式 Release 的版本、CI、不可变设置、构建及完整性门禁；本地预检不是发布成功证据。
 
 桌面以编译和既有自动化回归作为开发及版本准备门禁，实机安装、升级、卸载和逐平台提取为可选证据；远端 D1 及公网观察不阻塞版本准备。正式 Release 的构建矩阵、镜像运行与签名、资产校验规则不变。实际未测范围必须如实记录。
+
+Release 使用统一的前置根作业，选择 tag-build、created-tag 或 artifact-recovery 三种互斥模式。Tag push 必须完成全部规定构建及发布；手动创建新 Tag 的运行只能报告 Tag 已创建，真正发布由独立 Tag push 运行完成。工件恢复只能复用经过验证的既有同 Tag 构建工件。终态校验拒绝缺失、失败或意外跳过的必需作业，不以工作流绿色状态替代实际发布。变更说明以 CHANGELOG 明确列出的上一已发布版本为基线，而非未发布的中间 Tag。
 
 ## 4. 构建与镜像门禁
 
@@ -89,6 +91,8 @@ cosign verify \
 任何门禁失败都停止后续步骤。构建失败不能复用其他提交、其他 run、混合 attempt 或不同 Tag 的产物。仅发布汇总失败时允许从 main 使用原 Tag 与 `artifact_run_id`：原运行必须是同一 Tag 的 push，源码检查、五个桌面目标、Web、Docker 验证均成功，7 个证据归档齐全且 ZIP digest 匹配；恢复时再次验证镜像证据和签名。历史不含 Docker proof 的运行不满足新规范，不自动补造证据。
 
 已有正式版本不删除、不改写；未发布候选失败保留日志、标注状态，按实际情况使用新版本准备提交或原运行发布恢复。生产回退使用上一已验收 digest/安装包和相容数据库备份，不删除用户数据、生产 D1 或持久卷。无法回退的 schema 变更必须先解决迁移方案，不得宣告回退成功。
+
+2026-12-13 事件：v0.9.2 Tag 指向 8d870662112a881a2b4f34e24933424a2bd57096，Release run 49113741206 前置检查成功、其余发布作业跳过、没有工件或正式 Release。旧运行重跑仍使用原工作流提交，不能加载本次修复；不存在符合发布恢复规则的原工件。保留 v0.9.2 Tag，以新版本 v0.9.3 完整重建，禁止移动、删除原 Tag 或把旧绿色运行视为发布成功。
 
 ## 7. 发布验收记录
 

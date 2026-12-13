@@ -5,7 +5,15 @@ import { it, expect, describe } from "vitest";
 
 type Workflow = {
     on: Record<string, { branches?: string[]; paths?: string[] } | null>;
-    jobs: Record<string, { steps: Array<{ name?: string; run?: string; if?: string; uses?: string }> }>;
+    jobs: Record<
+        string,
+        {
+            needs?: string | string[];
+            if?: string;
+            outputs?: Record<string, string>;
+            steps: Array<{ id?: string; name?: string; run?: string; if?: string; uses?: string }>;
+        }
+    >;
 };
 
 function readWorkflow(name: string): Workflow {
@@ -135,6 +143,45 @@ describe("CI trigger and release gate policy", () => {
             for (const step of job.steps.filter((candidate) => candidate.uses?.includes("upload-artifact")))
                 expect(step.if).toBe("failure()");
         }
+    });
+
+    it("keeps tag preflight on a non-skippable root and gates every release path explicitly", () => {
+        const jobs = release.jobs;
+        expect(jobs["prepare-tag"]).toBeUndefined();
+        expect(jobs["release-context"].needs).toBeUndefined();
+        expect(jobs["release-context"].if).toBeUndefined();
+        expect(jobs["release-context"].steps.find((step) => step.id === "tag")?.if).toContain("workflow_dispatch");
+        expect(jobs["release-context"].steps.find((step) => step.id === "context")?.if).toContain("created != 'true'");
+        expect(jobs["release-context"].outputs?.mode).toContain("steps.mode.outputs.mode");
+        for (const id of ["verify", "desktop", "web", "docker"]) {
+            expect(jobs[id].if).toContain("!cancelled()");
+            expect(jobs[id].if).toContain("needs.release-context.result == 'success'");
+            expect(jobs[id].if).toContain("needs.release-context.outputs.mode == 'tag-build'");
+        }
+        expect(jobs.publish.if).toContain("!cancelled()");
+        expect(jobs.publish.if).toContain("needs.release-context.outputs.mode == 'artifact-recovery'");
+        expect(jobs.publish.if).toContain("needs.release-context.outputs.mode == 'tag-build'");
+        for (const id of ["verify", "desktop", "web", "docker"])
+            expect(jobs.publish.if).toContain("needs." + id + ".result == 'success'");
+        expect(jobs["promote-latest"].if).toContain("!cancelled()");
+        expect(jobs["promote-latest"].if).toContain("needs.publish.result == 'success'");
+    });
+
+    it("fails closed if mandatory release jobs are skipped instead of returning green", () => {
+        const outcome = release.jobs["release-outcome"];
+        expect(outcome?.if).toContain("!cancelled()");
+        expect(outcome?.needs).toEqual([
+            "release-context",
+            "verify",
+            "desktop",
+            "web",
+            "docker",
+            "publish",
+            "promote-latest",
+        ]);
+        expect(commands(release, "release-outcome")).toContain("python3 scripts/verify_release_outcome.py");
+        expect(matches(guard.on.push!.paths!, "scripts/verify_release_outcome.py")).toBe(true);
+        expect(matches(guard.on.push!.paths!, "tests/test_release_outcome.py")).toBe(true);
     });
 
     it("keeps the release matrix jobs, tag event and guarded nightly schedule", () => {

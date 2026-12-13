@@ -26,24 +26,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  prepare-tag:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
-    name: Prepare release tag
+  # One root job for all entry modes: a skipped optional job must never
+  # propagate through the normal tag-push build graph.
+  release-context:
+    name: Verify remote release context
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
     outputs:
-      commit: ${{ steps.tag.outputs.commit }}
-      created: ${{ steps.tag.outputs.created }}
+      commit: ${{ steps.context.outputs.commit || steps.tag.outputs.commit }}
+      mode: ${{ steps.mode.outputs.mode }}
     steps:
-      - name: Check out workflow source
+      - name: Check out workflow revision and remote tags
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Test release guard
+        run: python3 -m unittest discover -s tests -p 'test_*release*.py'
+
       - name: Create or reuse remote tag
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         id: tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -53,56 +64,49 @@ jobs:
           SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s tests -p test_prepare_release_tag.py
           python3 scripts/prepare_release_tag.py "$RELEASE_TAG"
           if grep -qx 'created=false' "$GITHUB_OUTPUT" && [ -z "$SOURCE_RUN_ID" ]; then
             echo "Existing tag: use the original successful build run for publishing-only recovery" >&2
             exit 1
           fi
 
-  release-context:
-    needs: prepare-tag
-    if: ${{ always() && (needs.prepare-tag.result == 'success' || needs.prepare-tag.result == 'skipped') && needs.prepare-tag.outputs.created != 'true' }}
-    name: Verify remote release context
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      commit: ${{ steps.context.outputs.commit }}
-      docker: ${{ steps.context.outputs.docker }}
-    steps:
-      - name: Check out workflow revision and remote tags
-        uses: actions/checkout@v4
-        with:
-          # Use the trusted workflow revision for manual recovery; release jobs
-          # check out the immutable release commit from release-context output.
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Test immutable release guard
-        run: python3 -m unittest discover -s tests -p test_immutable_release.py
-
       - name: Check remote tag, source run and immutable settings
+        if: ${{ steps.tag.outputs.created != 'true' }}
         id: context
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_ADMIN_TOKEN: ${{ secrets.RELEASE_ADMIN_TOKEN }}
           SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
-          RELEASE_REF: refs/tags/${{ env.RELEASE_TAG }}
-          RELEASE_WORKFLOW_SHA: ${{ needs.prepare-tag.outputs.commit || github.sha }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_WORKFLOW_SHA: ${{ github.sha }}
         run: |
           python3 scripts/prepare_release_tag.py --check-ci "$RELEASE_TAG"
           python3 scripts/immutable_release.py preflight
 
+      - name: Select verified release mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          CREATED: ${{ steps.tag.outputs.created }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
+          VERIFIED_COMMIT: ${{ steps.context.outputs.commit || steps.tag.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$VERIFIED_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$EVENT" == push && -z "$CREATED" && -z "$SOURCE_RUN_ID" ]]; then
+            echo "mode=tag-build" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT" == workflow_dispatch && "$CREATED" == true && -z "$SOURCE_RUN_ID" ]]; then
+            echo "mode=created-tag" >> "$GITHUB_OUTPUT"
+          elif [[ "$EVENT" == workflow_dispatch && "$CREATED" == false && -n "$SOURCE_RUN_ID" ]]; then
+            echo "mode=artifact-recovery" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unexpected release entry mode" >&2
+            exit 1
+          fi
+
   verify:
     needs: release-context
-    if: ${{ needs.release-context.result == 'success' && github.event_name == 'push' }}
+    if: ${{ !cancelled() && needs.release-context.result == 'success' && needs.release-context.outputs.mode == 'tag-build' && github.event_name == 'push' }}
     name: Verify release source
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -139,7 +143,7 @@ jobs:
           pnpm test --run
 
   desktop:
-    if: ${{ needs.release-context.result == 'success' && needs.verify.result == 'success' && github.event_name == 'push' }}
+    if: ${{ !cancelled() && needs.release-context.result == 'success' && needs.release-context.outputs.mode == 'tag-build' && needs.verify.result == 'success' && github.event_name == 'push' }}
     name: Build ${{ matrix.label }}
     needs: [release-context, verify]
     strategy:
@@ -226,7 +230,7 @@ jobs:
           retention-days: 14
 
   web:
-    if: ${{ needs.release-context.result == 'success' && needs.verify.result == 'success' && github.event_name == 'push' }}
+    if: ${{ !cancelled() && needs.release-context.result == 'success' && needs.release-context.outputs.mode == 'tag-build' && needs.verify.result == 'success' && github.event_name == 'push' }}
     name: Build Web deployment package
     needs: [release-context, verify]
     runs-on: ubuntu-latest
@@ -275,7 +279,7 @@ jobs:
           retention-days: 14
 
   docker:
-    if: ${{ needs.release-context.result == 'success' && needs.verify.result == 'success' && github.event_name == 'push' }}
+    if: ${{ !cancelled() && needs.release-context.result == 'success' && needs.release-context.outputs.mode == 'tag-build' && needs.verify.result == 'success' && github.event_name == 'push' }}
     name: Publish multi-architecture Docker image
     needs: [release-context, verify]
     runs-on: ubuntu-latest
@@ -339,7 +343,7 @@ jobs:
           retention-days: 14
 
   publish:
-    if: ${{ !cancelled() && needs.release-context.result == 'success' && (inputs.artifact_run_id != '' || (needs.verify.result == 'success' && needs.desktop.result == 'success' && needs.web.result == 'success' && needs.docker.result == 'success')) }}
+    if: ${{ !cancelled() && needs.release-context.result == 'success' && ((needs.release-context.outputs.mode == 'artifact-recovery' && github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '') || (needs.release-context.outputs.mode == 'tag-build' && github.event_name == 'push' && needs.verify.result == 'success' && needs.desktop.result == 'success' && needs.web.result == 'success' && needs.docker.result == 'success')) }}
     name: Publish GitHub Release
     needs: [release-context, verify, desktop, web, docker]
     runs-on: ubuntu-latest
@@ -487,7 +491,7 @@ jobs:
         run: python3 .release-tools/scripts/immutable_release.py finalize
 
   promote-latest:
-    if: ${{ needs.publish.result == 'success' && !contains(inputs.release_tag || github.ref_name, '-') }}
+    if: ${{ !cancelled() && needs.publish.result == 'success' && !contains(inputs.release_tag || github.ref_name, '-') }}
     name: Promote verified stable Docker image
     needs: publish
     runs-on: ubuntu-latest
@@ -521,3 +525,24 @@ jobs:
           test "$(docker buildx imagetools inspect "$IMAGE:${RELEASE_TAG#v}" --format '{{.Manifest.Digest}}')" = "$DIGEST"
           docker buildx imagetools create --tag "$IMAGE:latest" "$IMAGE@$DIGEST"
           test "$(docker buildx imagetools inspect "$IMAGE:latest" --format '{{.Manifest.Digest}}')" = "$DIGEST"
+
+  release-outcome:
+    # A green workflow must not mean that every publishing job was skipped.
+    # Only the manual new-tag dispatch may intentionally stop before builds.
+    if: ${{ !cancelled() }}
+    name: Verify release workflow outcome
+    needs: [release-context, verify, desktop, web, docker, publish, promote-latest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require the expected terminal jobs to succeed
+        env:
+          RELEASE_NEEDS: ${{ toJSON(needs) }}
+          SOURCE_RUN_ID: ${{ inputs.artifact_run_id }}
+        run: python3 scripts/verify_release_outcome.py
