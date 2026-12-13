@@ -47,6 +47,24 @@ describe("C5 native Pages build target admission", () => {
         expect(await loadNativePagesBuildTarget(root, {})).toEqual(target);
     });
 
+    it.each(["", " ", "\t\n"])(
+        "rejects an explicitly blank target path (%j) even with a valid legacy target",
+        async (value) => {
+            await write("c5-native-target.json", target);
+            await expect(loadNativePagesBuildTarget(root, { C5_NATIVE_TARGET_FILE: value })).rejects.toThrow(
+                "C5_NATIVE_TARGET_FILE"
+            );
+        }
+    );
+
+    it("rejects an explicitly empty deployment branch rather than treating it as a local build", async () => {
+        await write("c5-native-target.json", target);
+        await expect(loadNativePagesBuildTarget(root, { CF_PAGES_BRANCH: "" })).rejects.toThrow(
+            "Unexpected C5 deployment branch"
+        );
+        expect(await loadNativePagesBuildTarget(root, { CF_PAGES_BRANCH: target.branch })).toEqual(target);
+    });
+
     it("fails clearly before build if the explicit target is missing or malformed, without falling back", async () => {
         await write("c5-native-target.json", target);
         await expect(loadNativePagesBuildTarget(root, { C5_NATIVE_TARGET_FILE: "missing.json" })).rejects.toThrow(

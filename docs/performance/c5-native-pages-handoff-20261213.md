@@ -41,7 +41,7 @@ Cloudflare API 复核独立项目 `latestnews-c5-native-20261213`：生产分支
 
 ### 从独立工作区复现构建（2026-12-13 补充）
 
-针对 PR #58 的 P2 审查意见，构建入口现与 smoke 工具共用 C5_NATIVE_TARGET_FILE。其值可为绝对路径或相对于仓库根目录的路径。仅当未设置此变量时，兼容既有隔离部署分支根目录的 c5-native-target.json。显式路径缺失或 JSON 无效时立即失败，不回退到其他目标。
+针对 PR #58 的 P2 审查意见，构建入口现与 smoke 工具共用 C5_NATIVE_TARGET_FILE。其值可为绝对路径或相对于仓库根目录的路径。仅当未设置此变量时，兼容既有隔离部署分支根目录的 c5-native-target.json。显式设置空字符串、纯空白、缺失路径或无效 JSON 时立即失败，不回退到其他目标。CF_PAGES_BRANCH 一旦设置，也必须精确匹配目标分支；空值不视为本地构建。
 
 使用一次性工作区或专用隔离部署分支；不要在生产 main 工作目录修改 Wrangler 配置。先独立核对隔离项目、D1 UUID、实际应用源码提交和专用分支，并记录所有生产 D1 UUID 排除列表。以下描述文件为**合成示例**，必须替换为已核验的目标；不能直接用于远端部署。
 
@@ -81,6 +81,12 @@ node scripts/performance/c5-native-pages-remote-smoke.mjs persistence
 ```
 
 其中 origin 必须是 API 返回的指定隔离部署 URL，artifact 为事先验证的该部署应用摘要；二次部署必须使用其自身的部署证据，不能自动沿用首次摘要。初始 admission 可以先获得摘要，但仅针对初始化前的独立空库。
+
+### 空值准入回归与独立环境复核（2026-12-13）
+
+PR #60 的合并后 P2 审查指出空环境变量可能选择历史目标。失败回归先复现了 C5_NATIVE_TARGET_FILE 空字符串与 CF_PAGES_BRANCH 空字符串两个问题。修复后仅未设置的目标变量允许历史路径；空字符串、纯空白与空分支拒绝，仍保留有效显式路径和历史分支兼容行为。 Node.js 24.24.0：3 个专项测试文件、17 项测试通过；全量 132 个 Vitest 文件、769 项测试通过；ESLint、三端类型检查和 Git diff 检查通过。
+
+08:52 UTC 之后只读核对 Cloudflare 隔离项目、独立 D1 UUID、正式项目的生产/预览 D1 绑定排除列表、专用分支、二次部署 ID d22e9100-3a08-4a1f-a17f-f51ef11942ad 与 guard。二次部署仍为 success，部署提交仍为 abe845bbb76001b6faf76defcffa5702ec53061f。五条 COUNT 查询结果为 articles=40、article_search=40、article_ingest_pending=0、article_fts_pending=0、article_ingest_checkpoint=3；成功响应 meta 合计 83 行读、0 行写（不含 guard 查询）。这是当前隔离 D1 的 SQL 状态证据，不是带凭据的应用层持久化或 Time Travel 恢复证据。未向生产库发送 SQL，未重置门禁、修改任何部署或数据库。
 
 ## 3. 剩余门禁
 
