@@ -2,25 +2,102 @@ name: Playwright E2E
 
 on:
     push:
-        branches:
-            - main
-        paths-ignore:
-            - "**/*.md"
-            - "README*"
-            - "LICENSE*"
-            - "docs/**"
+      branches: [main]
+      paths:
+        - 'src/**'
+        - 'server/**'
+        - 'shared/**'
+        - 'electron/**'
+        - 'crawler-platform/**'
+        - 'public/**'
+        - 'tools/**'
+        - 'patches/**'
+        - 'package.json'
+        - 'pnpm-lock.yaml'
+        - 'pnpm-workspace.yaml'
+        - '.nvmrc'
+        - '.npmrc'
+        - 'index.html'
+        - 'tsconfig*.json'
+        - '*.config.*'
+        - 'vite*.ts'
+        - 'electron-builder.yml'
+        - 'premium-ui.json'
+        - 'wrangler.json'
+        - 'example.env.server'
+        - 'Dockerfile'
+        - '.dockerignore'
+        - 'docker-compose*.yml'
+        - 'LICENSE'
+        - 'LICENSE.md'
+        - 'LICENSES/**'
+        - '.github/actions/**'
+        - 'e2e/**'
+        - 'electron-e2e/**'
+        - 'test/fixtures/**'
+        - 'scripts/crawler/**'
+        - 'scripts/source.ts'
+        - 'scripts/favicon.ts'
+        - 'scripts/brand-assets.mjs'
+        - 'scripts/electron-icon.mjs'
+        - 'scripts/prepare-electron-plugins.ts'
+        - 'scripts/prepare-electron-package.mjs'
+        - 'scripts/verify-electron-dependencies.mjs'
+        - 'scripts/verify-license-bundle.mjs'
+        - '.github/workflows/e2e.yml'
+        - '!crawler-platform/README.md'
     pull_request:
-        branches:
-            - main
-        paths-ignore:
-            - "**/*.md"
-            - "README*"
-            - "LICENSE*"
-            - "docs/**"
+      branches: [main]
+      paths:
+        - 'src/**'
+        - 'server/**'
+        - 'shared/**'
+        - 'electron/**'
+        - 'crawler-platform/**'
+        - 'public/**'
+        - 'tools/**'
+        - 'patches/**'
+        - 'package.json'
+        - 'pnpm-lock.yaml'
+        - 'pnpm-workspace.yaml'
+        - '.nvmrc'
+        - '.npmrc'
+        - 'index.html'
+        - 'tsconfig*.json'
+        - '*.config.*'
+        - 'vite*.ts'
+        - 'electron-builder.yml'
+        - 'premium-ui.json'
+        - 'wrangler.json'
+        - 'example.env.server'
+        - 'Dockerfile'
+        - '.dockerignore'
+        - 'docker-compose*.yml'
+        - 'LICENSE'
+        - 'LICENSE.md'
+        - 'LICENSES/**'
+        - '.github/actions/**'
+        - 'e2e/**'
+        - 'electron-e2e/**'
+        - 'test/fixtures/**'
+        - 'scripts/crawler/**'
+        - 'scripts/source.ts'
+        - 'scripts/favicon.ts'
+        - 'scripts/brand-assets.mjs'
+        - 'scripts/electron-icon.mjs'
+        - 'scripts/prepare-electron-plugins.ts'
+        - 'scripts/prepare-electron-package.mjs'
+        - 'scripts/verify-electron-dependencies.mjs'
+        - 'scripts/verify-license-bundle.mjs'
+        - '.github/workflows/e2e.yml'
+        - '!crawler-platform/README.md'
     workflow_dispatch:
 
 permissions:
     contents: read
+
+env:
+    LATESTNEWS_SKIP_FAVICON_FETCH: 'true'
 
 concurrency:
     group: playwright-e2e-${{ github.workflow }}-${{ github.ref }}
@@ -35,8 +112,10 @@ jobs:
             - name: Check out source
               uses: actions/checkout@v4
 
-            - name: Enable pnpm
-              run: corepack enable
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 12.21.0
 
             - name: Set up Node.js
               uses: actions/setup-node@v4
@@ -51,8 +130,6 @@ jobs:
               run: pnpm exec playwright install --with-deps chromium
 
             - name: Build static Web production output
-              env:
-                  LATESTNEWS_SKIP_FAVICON_FETCH: "true"
               run: pnpm build:web:test
 
             - name: Run Web E2E tests
@@ -61,24 +138,27 @@ jobs:
               run: pnpm test:e2e:web
 
             - name: Upload Web E2E results
-              if: always()
+              if: failure()
               uses: actions/upload-artifact@v4
               with:
                   name: playwright-web-results
                   path: test-results/web
                   if-no-files-found: ignore
-                  retention-days: 14
+                  retention-days: 3
 
     electron:
-        name: Electron E2E
-        runs-on: ubuntu-latest
-        timeout-minutes: 30
+        # Reuse the same dependencies, Electron runtime and display setup for both hosts.
+        name: Electron E2E and crawler host smoke
+        runs-on: ubuntu-24.04
+        timeout-minutes: 45
         steps:
             - name: Check out source
               uses: actions/checkout@v4
 
-            - name: Enable pnpm
-              run: corepack enable
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 12.21.0
 
             - name: Set up Node.js
               uses: actions/setup-node@v4
@@ -97,48 +177,22 @@ jobs:
 
             - name: Install display dependencies
               run: |
-                  sudo apt-get update
-                  sudo apt-get install --yes xvfb xauth
+                  if ! command -v Xvfb >/dev/null || ! command -v xauth >/dev/null; then
+                      sudo apt-get update
+                      sudo apt-get install --yes xvfb xauth
+                  fi
 
             - name: Run Electron E2E tests
               run: xvfb-run --auto-servernum pnpm test:e2e:electron
 
             - name: Upload Electron E2E results
-              if: always()
+              if: failure()
               uses: actions/upload-artifact@v4
               with:
                   name: playwright-electron-results
                   path: test-results/electron
                   if-no-files-found: ignore
-                  retention-days: 14
-
-    crawler:
-        name: Crawler host smoke
-        runs-on: ubuntu-24.04
-        timeout-minutes: 45
-        steps:
-            - name: Check out source
-              uses: actions/checkout@v4
-
-            - name: Enable pnpm
-              run: corepack enable
-
-            - name: Set up Node.js
-              uses: actions/setup-node@v4
-              with:
-                  node-version: 24.24.0
-                  cache: pnpm
-
-            - name: Install dependencies
-              run: pnpm install --frozen-lockfile
-
-            - name: Install Electron runtime
-              run: pnpm exec install-electron
-
-            - name: Install display dependencies
-              run: |
-                  sudo apt-get update
-                  sudo apt-get install --yes xvfb xauth
+                  retention-days: 3
 
             - name: Run Electron crawler host smoke
               run: |
@@ -153,10 +207,10 @@ jobs:
                   pnpm test:crawler:docker | tee crawler-reports/docker-host-smoke.txt
 
             - name: Upload crawler reports
-              if: always()
+              if: failure()
               uses: actions/upload-artifact@v4
               with:
                   name: crawler-host-reports
                   path: crawler-reports
                   if-no-files-found: ignore
-                  retention-days: 14
+                  retention-days: 3

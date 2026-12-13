@@ -2,15 +2,19 @@ name: Release guard regression
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - '.github/workflows/release.yml'
       - '.github/workflows/release-guard.yml'
       - 'scripts/immutable_release.py'
-      - 'tests/test_immutable_release.py'
       - 'scripts/prepare_release_tag.py'
-      - 'tests/test_prepare_release_tag.py'
       - 'scripts/verify_release_image.sh'
-      - 'tests/test_verify_release_image.py'
+      - 'tests/test_*release*.py'
+      - 'scripts/verify-release-run.mjs'
+      - 'scripts/prepare-update-assets.mjs'
+      - 'scripts/verify-update-assets.mjs'
+      - 'scripts/verify-license-bundle.mjs'
+      - '.github/scripts/**'
       - '.github/workflows/docker.yml'
       - 'package.json'
   push:
@@ -19,16 +23,23 @@ on:
       - '.github/workflows/release.yml'
       - '.github/workflows/release-guard.yml'
       - 'scripts/immutable_release.py'
-      - 'tests/test_immutable_release.py'
       - 'scripts/prepare_release_tag.py'
-      - 'tests/test_prepare_release_tag.py'
       - 'scripts/verify_release_image.sh'
-      - 'tests/test_verify_release_image.py'
+      - 'tests/test_*release*.py'
+      - 'scripts/verify-release-run.mjs'
+      - 'scripts/prepare-update-assets.mjs'
+      - 'scripts/verify-update-assets.mjs'
+      - 'scripts/verify-license-bundle.mjs'
+      - '.github/scripts/**'
       - '.github/workflows/docker.yml'
       - 'package.json'
 
 permissions:
   contents: read
+
+concurrency:
+  group: release-guard-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   regression:

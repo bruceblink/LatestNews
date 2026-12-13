@@ -3,18 +3,84 @@ name: Electron desktop
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "README*"
-      - "LICENSE*"
-      - "docs/**"
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'shared/**'
+      - 'electron/**'
+      - 'crawler-platform/**'
+      - 'public/**'
+      - 'tools/**'
+      - 'patches/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.nvmrc'
+      - '.npmrc'
+      - 'index.html'
+      - 'tsconfig*.json'
+      - '*.config.*'
+      - 'vite*.ts'
+      - 'electron-builder.yml'
+      - 'premium-ui.json'
+      - 'wrangler.json'
+      - 'example.env.server'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-compose*.yml'
+      - 'LICENSE'
+      - 'LICENSE.md'
+      - 'LICENSES/**'
+      - '.github/actions/**'
+      - 'test/**'
+      - 'e2e/**'
+      - 'electron-e2e/**'
+      - 'scripts/**/*.ts'
+      - 'scripts/**/*.mjs'
+      - 'scripts/**/*.js'
+      - '.prettierignore'
+      - '.github/workflows/electron-desktop.yml'
+      - '!crawler-platform/README.md'
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "README*"
-      - "LICENSE*"
-      - "docs/**"
+    paths:
+      - 'src/**'
+      - 'server/**'
+      - 'shared/**'
+      - 'electron/**'
+      - 'crawler-platform/**'
+      - 'public/**'
+      - 'tools/**'
+      - 'patches/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.nvmrc'
+      - '.npmrc'
+      - 'index.html'
+      - 'tsconfig*.json'
+      - '*.config.*'
+      - 'vite*.ts'
+      - 'electron-builder.yml'
+      - 'premium-ui.json'
+      - 'wrangler.json'
+      - 'example.env.server'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker-compose*.yml'
+      - 'LICENSE'
+      - 'LICENSE.md'
+      - 'LICENSES/**'
+      - '.github/actions/**'
+      - 'test/**'
+      - 'e2e/**'
+      - 'electron-e2e/**'
+      - 'scripts/**/*.ts'
+      - 'scripts/**/*.mjs'
+      - 'scripts/**/*.js'
+      - '.prettierignore'
+      - '.github/workflows/electron-desktop.yml'
+      - '!crawler-platform/README.md'
   workflow_dispatch:
 
 permissions:
@@ -29,7 +95,9 @@ jobs:
     name: Build and check Windows desktop
     # This runner keeps VS 2022, supported by pnpm's bundled node-gyp 11.5.
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 35
+    env:
+      LATESTNEWS_SKIP_FAVICON_FETCH: 'true'
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -48,7 +116,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check shared web and Electron code
+      # The full Vitest suite already includes test:electron. Installer generation
+      # and upload are only needed by the formal Release workflow.
+      - name: Check and compile Node, Web and Electron
         run: |
           pnpm lint:check
           pnpm typecheck
@@ -56,19 +126,4 @@ jobs:
           pnpm typecheck:electron
           pnpm build
           pnpm electron:build
-          pnpm test:electron
           node scripts/verify-license-bundle.mjs out electron
-
-      - name: Package Windows installer
-        run: pnpm electron:package:win
-
-      - name: Upload Windows installer
-        uses: actions/upload-artifact@v4
-        with:
-          name: latestnews-windows-${{ github.sha }}
-          path: |
-            release/*.exe
-            release/latest*.yml
-            release/*.blockmap
-          if-no-files-found: error
-          retention-days: 14

@@ -29,7 +29,7 @@ Tag 只能在版本准备 PR 合并后创建。核对远端 main 的目标完整
 - `.github/workflows/e2e.yml`（Playwright E2E）。
 - `.github/workflows/release-guard.yml`（Release guard regression）。
 
-失败、等待、跳过、取消、记录缺失、其他分支/事件/提交均不满足。版本准备 PR 必须实际更新版本字段，以触发三个工作流。记录每项 run ID 与提交 SHA。如果合并后 main 继续推进，重新准备并核对新提交；禁止用旧 SHA 的结果替代。PR 检查、nightly、手动 dispatch 不替代 main push CI。
+普通 CI 只对相关代码、构建输入及测试路径触发；Windows 检查以编译及全量测试为准，不重复生成或上传安装器。Playwright 工作流保留 Web E2E、Electron E2E、Electron 与 Docker crawler host smoke。根 package.json 的版本准备变更必须触发上述全部三个工作流。正式 Release 才执行完整平台打包与正式产物验收。失败、等待、跳过、取消、记录缺失、其他分支/事件/提交均不满足。版本准备 PR 必须实际更新版本字段，以触发三个工作流。记录每项 run ID 与提交 SHA。如果合并后 main 继续推进，重新准备并核对新提交；禁止用旧 SHA 的结果替代。PR 检查、nightly、手动 dispatch 不替代 main push CI。
 
 默认常规入口：从 main 手动运行 `Release` 工作流，输入 `release_tag`，不填 `artifact_run_id`。`scripts/prepare_release_tag.py` 只读取专用创建令牌用于创建新引用；使用 Actions read token 验证 CI。版本、README、CHANGELOG 首节、远端 main 和 CI 都满足后创建 Tag，重新读取远端引用确认目标 SHA。Tag push 触发独立发布运行，发布前再次检查对应提交的 CI 和不可变 Release 设置。
 
