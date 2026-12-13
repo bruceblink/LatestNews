@@ -47,11 +47,29 @@ class PrepareReleaseTagTests(unittest.TestCase):
                 module.prepare("bruceblink/LatestNews", "v0.8.3")
 
     def test_rejects_version_mismatch(self):
+        # Exercise the missing-tag path, not the mutable state of a real remote.
         with patch.object(module, "current_commit", return_value=self.commit), \
-             patch.object(module, "package_version", return_value="0.8.2"):
+             patch.object(module, "package_version", return_value="0.8.2") as version, \
+             patch.object(module, "remote_commit", return_value=None) as remote, \
+             patch.object(module, "require_current_main") as main, \
+             patch.object(module, "verify_ci") as ci, \
+             patch.object(module, "create_tag") as create:
             with self.assertRaisesRegex(module.TagPreparationError, "version"):
                 module.prepare("bruceblink/LatestNews", "v0.8.3")
+        remote.assert_called_once_with("v0.8.3")
+        version.assert_called_once_with(self.commit)
+        main.assert_not_called()
+        ci.assert_not_called()
+        create.assert_not_called()
 
+    def test_remote_lookup_failure_does_not_create_tag(self):
+        with patch.object(module, "remote_commit", side_effect=module.TagPreparationError("remote unavailable")), \
+             patch.object(module, "current_commit") as current, \
+             patch.object(module, "create_tag") as create:
+            with self.assertRaisesRegex(module.TagPreparationError, "remote unavailable"):
+                module.prepare("bruceblink/LatestNews", "v0.8.3")
+        current.assert_not_called()
+        create.assert_not_called()
 
     def run_record(self, workflow, **changes):
         return {
