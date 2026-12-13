@@ -10,9 +10,11 @@ const targetFields = ["projectName", "databaseId", "sourceCommit", "branch", "pr
  * Never read a private gate token or infer a target from production config.
  */
 export async function loadNativePagesBuildTarget(root, env = process.env) {
-    const targetPath = env.C5_NATIVE_TARGET_FILE
-        ? resolve(root, env.C5_NATIVE_TARGET_FILE)
-        : join(root, "c5-native-target.json");
+    const explicitPath = env.C5_NATIVE_TARGET_FILE;
+    if (explicitPath !== undefined && (typeof explicitPath !== "string" || !explicitPath.trim())) {
+        throw new Error("C5_NATIVE_TARGET_FILE must be a nonempty path when explicitly set.");
+    }
+    const targetPath = explicitPath === undefined ? join(root, "c5-native-target.json") : resolve(root, explicitPath);
     let target;
     try {
         target = JSON.parse(await readFile(targetPath, "utf8"));
@@ -35,7 +37,7 @@ export async function loadNativePagesBuildTarget(root, env = process.env) {
     }
     const config = JSON.parse(await readFile(join(root, "wrangler.json"), "utf8"));
     validateNativePagesTarget(config, target);
-    if (env.CF_PAGES_BRANCH && env.CF_PAGES_BRANCH !== target.branch) {
+    if (env.CF_PAGES_BRANCH !== undefined && env.CF_PAGES_BRANCH !== target.branch) {
         throw new Error("Unexpected C5 deployment branch.");
     }
     return target;
