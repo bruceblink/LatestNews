@@ -71,6 +71,26 @@ only their manifests.
 
 The tag points to 8d870662112a881a2b4f34e24933424a2bd57096. Run 49113741206 returned success with only the context job executed; all builds, publication and image promotion were skipped. No release or recovery artifacts exist. Keep the original tag unchanged. The replacement v0.9.3 uses the corrected root job and explicit terminal outcome check. A new version must be prepared, merged and checked by exact-main CI before its tag is created.
 
+## v0.9.3 incident (2026-12-13)
+
+Tag v0.9.3 points to c0f965d1030b9418b1fc93c8d0e348839ae72ecb.
+Source run 49118542330 (attempt 1) completed all source checks, five desktop builds,
+Web and Docker verification. Publication stopped at "Draft creation could not
+be confirmed". Later authenticated inspection confirmed draft 480478856 with
+the exact source commit/run marker and zero assets. All seven archives exist.
+This is a publication-only failure; the initial read did not confirm the
+draft. The underlying GitHub visibility cause is not independently proven.
+Preserve the tag, draft and original run attempt. Use workflow_dispatch from
+main with release_tag=v0.9.3 and artifact_run_id=49118542330; do not rerun the
+original build run or create another version. Recovery still verifies archive
+digests, image signature, remote tag and all 18 final assets.
+
+New draft confirmation uses bounded read-only retries (seven reads, at most
+31 seconds of backoff, excluding request time). It does not repeat draft
+creation or publication mutations. Unexpected identity, mismatched provenance,
+API failure or a draft still absent after retries fails closed. The original
+recovery path remains available; inspect actual release state before retrying.
+
 ## Regression tests
 
 Run locally (Python 3.12 and Git):

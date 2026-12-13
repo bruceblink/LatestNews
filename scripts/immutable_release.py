@@ -8,6 +8,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import time
 import zipfile
 
 
@@ -151,6 +152,27 @@ def check_draft(release, commit, run_id):
             'Release is already published or immutable; refusing all changes')
     require(marker(commit, run_id) in (release.get('body') or ''),
             'Existing draft is missing the matching source commit/run marker; manual review required')
+
+
+# The create command can succeed before the draft appears in the list API.
+# Retry reads only. Never create a second draft or retry a publication mutation.
+DRAFT_VISIBILITY_DELAYS = (1, 2, 4, 8, 8, 8)
+
+
+def confirm_created_draft(api, tag, commit, run_id):
+    for delay in (0, *DRAFT_VISIBILITY_DELAYS):
+        if delay:
+            time.sleep(delay)
+        release = api.release(tag)
+        if release is not None:
+            check_draft(release, commit, run_id)
+            require(release.get('tag_name') == tag and
+                    type(release.get('id')) is int and release['id'] > 0,
+                    'Invalid created release identity')
+            return release
+    raise ReleaseError('Draft creation could not be confirmed after bounded read retries; '
+                       'inspect the existing draft and recover from the original source run; '
+                       'do not create another tag or draft')
 
 
 def verify_recovery(api, tag, commit, run_id):
@@ -302,9 +324,7 @@ def finalize(api, tag, commit, run_id, root, notes):
         if marker(commit, run_id) not in body:
             notes.write_text(body.rstrip() + '\n\n' + marker(commit, run_id) + '\n')
         api.create(tag, notes)
-        release = api.release(tag)
-        require(release is not None, 'Draft creation could not be confirmed')
-        check_draft(release, commit, run_id)
+        release = confirm_created_draft(api, tag, commit, run_id)
     release_id = release['id']
     existing = verify_assets(api.assets(release_id), local)
     for name in sorted(set(local) - existing):
