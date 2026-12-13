@@ -6,12 +6,11 @@ import { spawnSync } from "node:child_process";
 import { rename, readdir, readFile, writeFile } from "node:fs/promises";
 
 import { validateNativePagesTarget } from "./c5-native-pages-wrapper.mjs";
+import { loadNativePagesBuildTarget } from "./c5-native-pages-build-input.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const readJson = async (path) => JSON.parse(await readFile(join(root, path), "utf8"));
-const target = validateNativePagesTarget(await readJson("wrangler.json"), await readJson("c5-native-target.json"));
-if (process.env.CF_PAGES_BRANCH && process.env.CF_PAGES_BRANCH !== target.branch)
-    throw new Error("Unexpected C5 deployment branch.");
+const target = await loadNativePagesBuildTarget(root);
 const build = spawnSync("pnpm", ["build:pages"], {
     cwd: root,
     env: { ...process.env, LATESTNEWS_SKIP_FAVICON_FETCH: "true" },

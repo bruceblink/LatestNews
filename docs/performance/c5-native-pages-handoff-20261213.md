@@ -39,6 +39,39 @@ Cloudflare API 复核独立项目 `latestnews-c5-native-20261213`：生产分支
 - c5-native-pages-remote-smoke.mjs 与 c5-native-pages-proof.mjs：仅允许固定的独立部署地址。运行前必须提供与目标摘要匹配的私有 token，以及经 Cloudflare API 确认的完整部署 ID；除初始 admission 之外，必须明确提供预期应用 artifact SHA-256。验证实际 proof 与来源 commit、绑定、产物摘要一致后才继续请求；禁止 HTTP redirect。新增四项准入回归。此前五份远端记录使用的是旧版探针，未重新执行新增摘要门禁。
 - test/c5-native-pages-wrapper.test.ts：四项包装隔离测试；test/c5-native-pages-proof.test.ts：四项客户端准入测试。
 
+### 从独立工作区复现构建（2026-12-13 补充）
+
+针对 PR #58 的 P2 审查意见，构建入口现与 smoke 工具共用 C5_NATIVE_TARGET_FILE。其值可为绝对路径或相对于仓库根目录的路径。仅当未设置此变量时，兼容既有隔离部署分支根目录的 c5-native-target.json。显式路径缺失或 JSON 无效时立即失败，不回退到其他目标。
+
+使用一次性工作区或专用隔离部署分支；不要在生产 main 工作目录修改 Wrangler 配置。先独立核对隔离项目、D1 UUID、实际应用源码提交和专用分支，并记录所有生产 D1 UUID 排除列表。以下描述文件为**合成示例**，必须替换为已核验的目标；不能直接用于远端部署。
+
+```json
+{
+  "projectName": "latestnews-c5-native-20261213-example",
+  "databaseId": "11111111-1111-4111-8111-111111111111",
+  "sourceCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "branch": "test/c5-native-deploy-20261213-example",
+  "productionDatabaseIds": ["22222222-2222-4222-8222-222222222222"],
+  "gateSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}
+```
+
+描述文件只允许上述六个字段，不包含明文 token、账户凭据或其他任意配置。gateSha256 是私有随机 32 字节十六进制 token 的 UTF-8 字符串 SHA-256。通过受控方式生成 token，将它保存在仓库外的私有文件中，权限仅限当前执行主体；不要打印或提交 token。将描述文件另存到仓库外，或者仅在明确隔离的历史部署分支使用其兼容文件。构建只读取描述文件，不读取 token 文件。
+
+在隔离工作区准备 Wrangler 配置：name 与 projectName 一致；pages_build_output_dir=dist；只绑定一个 LATESTNEWS_DB，database_name 与 projectName 一致，database_id 与目标 UUID 一致且不在生产排除列表中；不设置 preview_database_id 或 env。保留应用的兼容日期和标志。生产 Wrangler 配置和不匹配的 CF_PAGES_BRANCH 均在启动 pnpm 之前拒绝。不要在正常生产部署工作流调用此入口。
+
+```sh
+export C5_NATIVE_TARGET_FILE=/secure/c5-native-target.json
+node scripts/performance/c5-native-pages-build.mjs
+export C5_NATIVE_TOKEN_FILE=/secure/c5-native-token
+export LATESTNEWS_MINIFLARE_DIR=/tmp/latestnews-c5-miniflare
+node scripts/performance/c5-native-pages-local-smoke.mjs
+```
+
+构建输出实际应用 SHA-256；该摘要只标识被包装的 application.js，不证明远端部署成功。远端复验仍须按部署 ID 及可信的应用摘要独立核对。此步骤不上传产物、不调用 Cloudflare 写 API。
+
+本次独立复跑：Node.js 24.24.0、pnpm 12.21.0；基于 main f50780c 的本地候选，在一次性工作区使用合成 D1 UUID、独立随机 token 和仓库外目标文件，首先验证生产配置被拒绝，再以合成 Wrangler 配置完成实际 Pages 构建、输出检查及 Miniflare 5 原生包装 7 个检查点。构建应用 SHA-256 为 ac44e6d6de0fb4561e667816068446d7d2aa20ca55989069c75fa0def280c6c6。保留既有无本地 D1 缓存及兼容标志提示；不作为远端部署证据。测试结束恢复工作区原 Wrangler 配置并清理合成私有输入。3 个专项测试文件、13 项测试通过；全量 132 个 Vitest 文件、765 项测试通过；ESLint、三端类型检查和 Git diff 检查通过。
+
 复验必须另行建立/确认专用测试分支、独立 D1 与受控夹具。先核对部署项目、完整部署 ID、成功状态、绑定 UUID、应用源码、测试 guard 和产物摘要。私有 token 文件不得提交、打印或写入证据。禁止直接访问生产域名、生产数据库或复制生产配置。远端脚本不负责创建数据库、部署、写 SQL 夹具、恢复 bookmark 或修改项目配置。
 
 在受控执行环境设置 C5_NATIVE_TARGET_FILE、C5_NATIVE_TOKEN_FILE、C5_NATIVE_ORIGIN、C5_NATIVE_DEPLOYMENT_ID 和 C5_NATIVE_ARTIFACT_SHA256，然后运行：
