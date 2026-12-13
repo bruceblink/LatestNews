@@ -1,0 +1,54 @@
+# C5-B：原生远端 Pages D1 验收交接
+
+日期：2026-12-13（UTC+8）。实际应用源码基线：`0eafa095ee0920876e1a2b977b57c24a5d78efde`。隔离部署分支提交：`abe845bbb76001b6faf76defcffa5702ec53061f`。本切片仅交付测试工具、准入回归和验收记录，不合并隔离部署分支的 Wrangler 配置、目标描述文件或凭据，不改动生产环境。
+
+## 1. 原生部署证据
+
+Cloudflare API 复核独立项目 `latestnews-c5-native-20261213`：生产分支设置为专用测试分支 `test/c5-native-deploy-20261213`（此处 production 仅是隔离项目内部环境名称），绑定 LATESTNEWS_DB 指向独立库 `60762ab4-3566-4b72-8209-0380e6268fde`，与正式 latestnews 库 UUID 不同。兼容日期 2026-11-23，标志为 nodejs_compat、handle_cross_request_promise_resolution。通过原生 D1 查询确认 guard 表的 fixture 名和数据库 UUID 均匹配。
+
+两个隔离部署均由 Cloudflare API 确认为 success，提交均为上述部署分支提交：
+
+- 首次部署：`f0586e60-b122-4c04-a0ba-cb33e8d737ad`。
+- 二次部署：`d22e9100-3a08-4a1f-a17f-f51ef11942ad`。
+
+首次部署已保存五份历史 HTTP 探针记录。应用构建摘要：`b4e0addc9069290af2159ceeba83a1bf0d8b25ae64feeb2f9ed3843ce1ac0d01`。本轮核对记录，不将历史运行声明为本轮重新执行。
+
+| 阶段 | 请求数 | 历史实际结果 |
+| --- | ---: | --- |
+| admission | 5 | 无凭据、未授权路由、错误方法均为 404；空库 managed 模式不可用 |
+| legacy | 4 | 缓存仍可用，旧 schema 的索引不可用；维护返回 503 |
+| initialize | 6 | 初始化后缓存可用；移除绑定时缓存和索引不可用，维护 503；恢复绑定后可读 |
+| maintenance | 10 | 两项 ingest pending、一项 untracked 收敛为 0；并发请求之一得到 409 busy；FTS verified，40 篇文章 |
+| corruption | 9 | FTS 审核过期时使用 like；维修后回到 FTS，40 篇文章，pending 为 0 |
+
+历史证据文件 SHA-256（原始文件保留于隔离执行环境）：
+
+- admission：3a61b6aab005abf456b45d76a9798fb23f4da6307195f925407a7014cb635e1e
+- legacy：a2afd9ad4e7dcf5d3188d80a556b0233abfc2cc6622654980fffdf6460c1274c
+- initialize：ca36ae3bb1fc1a91b473d7c401c37f5c4c2ad85bfc3d7cc4827d728516f1501a
+- maintenance：cdf02ad7affe05d65e85e49279a0c250f25f9cea69a3b7f2abd7f91e4c5b7a26
+- corruption：a7659851a4c6d2697615e4583cf3f6b623f3597514a6ee850dfccc47793fca1b
+
+本轮（04:07 UTC 左右）经 Cloudflare API 再次核验独立项目、D1 UUID 和 guard 标记，然后仅执行 SELECT：articles=40，article_search=40，article_ingest_pending=0，article_fts_pending=0，article_ingest_checkpoint=3。五项查询元数据合计 83 行读、0 行写，不含 guard/元数据调用；该数值不是全部验收费用。二次部署后的数据库 SQL 状态仍一致，但尚未获取二次部署的带凭据应用级 persistence 记录。Git 分支更新还可能出现 idle 的非目标预览记录，不能用 latest_deployment 代替已指定的成功部署 ID。
+
+## 2. 可复用验收工具与安全边界
+
+- c5-native-pages-build.mjs：仅接受隔离项目配置，包装实际 Pages 产物，不替换应用逻辑；生产 Wrangler 配置直接拒绝。
+- c5-native-pages-wrapper.mjs：在委派请求前验证私有门禁、固定路由与方法、真实 D1 guard；默认不初始化；缺失绑定的降级仅在受控测试中触发。
+- c5-native-pages-local-smoke.mjs：使用独立本地 Miniflare D1，不能替代远端验收。
+- c5-native-pages-remote-smoke.mjs 与 c5-native-pages-proof.mjs：仅允许固定的独立部署地址。运行前必须提供与目标摘要匹配的私有 token，以及经 Cloudflare API 确认的完整部署 ID；除初始 admission 之外，必须明确提供预期应用 artifact SHA-256。验证实际 proof 与来源 commit、绑定、产物摘要一致后才继续请求；禁止 HTTP redirect。新增四项准入回归。此前五份远端记录使用的是旧版探针，未重新执行新增摘要门禁。
+- test/c5-native-pages-wrapper.test.ts：四项包装隔离测试；test/c5-native-pages-proof.test.ts：四项客户端准入测试。
+
+复验必须另行建立/确认专用测试分支、独立 D1 与受控夹具。先核对部署项目、完整部署 ID、成功状态、绑定 UUID、应用源码、测试 guard 和产物摘要。私有 token 文件不得提交、打印或写入证据。禁止直接访问生产域名、生产数据库或复制生产配置。远端脚本不负责创建数据库、部署、写 SQL 夹具、恢复 bookmark 或修改项目配置。
+
+在受控执行环境设置 C5_NATIVE_TARGET_FILE、C5_NATIVE_TOKEN_FILE、C5_NATIVE_ORIGIN、C5_NATIVE_DEPLOYMENT_ID 和 C5_NATIVE_ARTIFACT_SHA256，然后运行：
+
+```sh
+node scripts/performance/c5-native-pages-remote-smoke.mjs persistence
+```
+
+其中 origin 必须是 API 返回的指定隔离部署 URL，artifact 为事先验证的该部署应用摘要；二次部署必须使用其自身的部署证据，不能自动沿用首次摘要。初始 admission 可以先获得摘要，但仅针对初始化前的独立空库。
+
+## 3. 剩余门禁
+
+C5-B 部分通过，不等同于完整生产验收。仍待独立认证的二次部署应用级 persistence、原生绑定 Time Travel 恢复（C5-A REST SQL 恢复证据不得替代）、真实持续写入/容量与七天来源观察。当前未取得可用于二次部署的私有门禁文件，不重置门禁、不重建独立部署，不伪造运行记录。本轮仅执行只读复核，未改动生产或隔离数据、Cloudflare 项目配置、版本、Tag 或 Release。

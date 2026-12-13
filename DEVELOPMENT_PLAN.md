@@ -37,7 +37,7 @@ LatestNews 的主线是来源发现、关注、阅读、保存和回看。Web/PW
 | 2 | C2：缓存读取、刷新和写入顺序 | P0 | `2c64793` 已完成；缓存读取使用共享条目字段映射，损坏或全部无效的快照按缺失处理；普通批量读取后台更新过期缓存，显式刷新触发有界采集并保留旧缓存；同一来源写入按观察顺序串行提交；124 个测试文件、710 项测试、lint、类型检查和 Node/Pages 构建通过 |
 | 3 | C3：Feed 与文章索引一致性 | P1 | `3a50087` 已完成；Feed 和 JSON/RSS 导出按规范 URL 聚合多个来源，历史恢复同步计数和来源状态，文章批量写入统计按唯一 URL计算，阅读状态使用规范 URL；125 个测试文件、716 项测试、lint、类型检查、Node/Pages 构建和 Feed resilience E2E 通过 |
 | 4 | C4：原始条目资源上限和远端响应校验 | P1 | PR #54 已合并至 `8b45c17`；Playwright E2E 和 Electron desktop 远端工作流均成功，进入 C5。原始条目最多检查 1000 项，远端响应流最多 25 MiB，统一校验 Feed、来源与桌面桥接响应 |
-| 5 | C5：目标 D1 与真实来源验收 | P1 | C5-A 本地 Pages 产物、远端独立 D1 REST SQL 与 Time Travel 验证完成；FreeBuf 已按用户要求从候选来源目录移除，替换为安全客与嘶吼；历史 C5-A 观测保留。C5-B 原生远端 Pages 绑定、连接失败及七天观察待验收 |
+| 5 | C5：目标 D1 与真实来源验收 | P1 | C5-A 本地 Pages 产物、远端独立 D1 REST SQL 与 Time Travel 验证完成；FreeBuf 已按用户要求从候选来源目录移除，替换为安全客与嘶吼；历史 C5-A 观测保留。C5-B 原生隔离 Pages 绑定已取得初始化、维护收敛和缺失绑定降级证据；二次部署应用级持久化、原生恢复及七天观察待验收。见[交接记录](docs/performance/c5-native-pages-handoff-20261213.md) |
 | 6 | C6：独立质量和实机发布验收 | P1 | 完成冻结候选双人盲审、保留集确认、实机安装升级卸载、桌面恢复和正式 Docker 运行；未取得真实证据时保持未验收 |
 | 冻结 | N2 / SyncHub、Embedding/ANN、外部向量服务和非受信插件扩展 | 条件性 | 按用户要求不进入当前核心路线。恢复前需要新的授权、服务接口约定和独立回退方案 |
 
@@ -259,6 +259,8 @@ N5：只有真实独立升级需求或维护者、插件协议和宿主稳定性
 2026-12-13：C4 [PR #54](https://github.com/bruceblink/LatestNews/pull/54) 合并至 `8b45c17`，两项远端工作流通过，生产 Pages 部署成功。C5-A [独立 D1 SQL 验证与 Pages 构建产物回归](docs/performance/c5-d1-acceptance-2026-12-13.md) 已完成实测：Miniflare 5 六组 38 个检查点、Miniflare 4 FTS audit 4 个检查点、真实独立远端 D1 五项 REST SQL 探针及 Time Travel 恢复通过；128 文件、738 项 Vitest、lint、三端类型检查通过。FreeBuf HTTP 405，掘金 30 条中 0 条有有效发布时间。未改变生产资源。C5-B 原生远端 Pages 绑定和七天来源质量仍待验收。
 
 2026-12-13：按用户要求独立调整网络安全来源，详见[来源替换与北京时间解析验收](docs/performance/security-source-replacement-2026-12-13.md)。FreeBuf 退役，新增安全客和嘶吼，保留 Seebug Paper。明确的无时区日期时间默认 UTC+8；缺失时间不填补。真实 RSS 样本两源各 20 条，按新规则回放均 20/20 有有效发布时间。C5-A 已独立合并，C5-B 原生目标绑定与七天观察门禁不变。
+
+2026-12-13：C5-B [原生远端 Pages D1 验收交接](docs/performance/c5-native-pages-handoff-20261213.md)。复核独立项目的两个成功部署、真实 D1 guard、既有五阶段 HTTP 探针；本轮只读确认 40 篇文章、40 条 FTS 记录、ingest/FTS pending 均为 0。新增部署 ID、私有 gate 摘要与应用 artifact SHA-256 准入，提交测试工具及回归；不合并专用部署配置或凭据。二次部署应用级 persistence、原生 Time Travel 恢复、持续写入/容量与七天真实来源门禁保持开放。
 
 #### C1：Feed 与来源接口边界（P0）
 
