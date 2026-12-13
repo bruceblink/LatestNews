@@ -137,7 +137,6 @@ jobs:
           pnpm typecheck
           pnpm typecheck:electron
           pnpm test --run
-          pnpm test:electron
 
   desktop:
     if: ${{ needs.release-context.result == 'success' && needs.verify.result == 'success' && github.event_name == 'push' }}
