@@ -10,7 +10,7 @@
 
 LatestNews 是一个以中文资讯聚合为核心的实时阅读应用。Web 与 Electron 桌面端共用页面、阅读功能和设置面板，支持自定义布局、统一 Feed、阅读历史、收藏和来源健康诊断。服务端支持 Node、Docker 和 Cloudflare Pages 部署。
 
-当前源码版本为 `0.9.3`。截至 2026-12-13 版本准备时，最新已发布版本为 [v0.9.1](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.1)；实际发布状态以 Releases 为准。Web 可在网站部署后即时更新；桌面端使用 GitHub Releases 中实际发布的安装包。源码版本号不表示同版本安装包已经发布，桌面安装包版本以对应 Release 为准。源码与正式版本的差异见 [CHANGELOG.md](./CHANGELOG.md)。
+当前源码版本为 `0.9.3`。截至 2026-12-15 核验时，最新已发布版本为 [v0.9.3](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.3)；实际发布状态以 Releases 为准。Web 可在网站部署后即时更新；桌面端使用 GitHub Releases 中实际发布的安装包。源码版本号不表示同版本安装包已经发布，桌面安装包版本以对应 Release 为准。源码与正式版本的差异见 [CHANGELOG.md](./CHANGELOG.md)。
 
 | 使用方式 | 安装要求 | 新闻来源 | 更新方式 |
 | --- | --- | --- | --- |

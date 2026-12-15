@@ -80,7 +80,7 @@ be confirmed". Later authenticated inspection confirmed draft 480478856 with
 the exact source commit/run marker and zero assets. All seven archives exist.
 This is a publication-only failure; the initial read did not confirm the
 draft. The underlying GitHub visibility cause is not independently proven.
-Preserve the tag, draft and original run attempt. Use workflow_dispatch from
+At failure time the approved recovery was to preserve the tag, draft and original run attempt, then use workflow_dispatch from
 main with release_tag=v0.9.3 and artifact_run_id=49118542330; do not rerun the
 original build run or create another version. Recovery still verifies archive
 digests, image signature, remote tag and all 18 final assets.
@@ -88,8 +88,19 @@ digests, image signature, remote tag and all 18 final assets.
 New draft confirmation uses bounded read-only retries (seven reads, at most
 31 seconds of backoff, excluding request time). It does not repeat draft
 creation or publication mutations. Unexpected identity, mismatched provenance,
-API failure or a draft still absent after retries fails closed. The original
-recovery path remains available; inspect actual release state before retrying.
+API failure or a draft still absent after retries fails closed. The recovery path applies only to an unfinished publication; inspect actual release state before retrying.
+
+## v0.9.3 recovery completed
+
+Verified on 2026-12-15 (read-only GitHub API and Actions job logs):
+
+- [Immutable release v0.9.3](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.3): ID 480478856, published 2026-12-13T14:31:39Z, draft=false, immutable=true, 18 assets, latest release at inspection.
+- Remote tag commit: `c0f965d1030b9418b1fc93c8d0e348839ae72ecb`. Exact preparation push CI runs [Release guard](https://github.com/bruceblink/LatestNews/actions/runs/49118140314), [Electron desktop](https://github.com/bruceblink/LatestNews/actions/runs/49118140356), [Playwright E2E](https://github.com/bruceblink/LatestNews/actions/runs/49118140374) succeeded.
+- Original [source run 49118542330](https://github.com/bruceblink/LatestNews/actions/runs/49118542330) failed only during publication. [Recovery 49121463846](https://github.com/bruceblink/LatestNews/actions/runs/49121463846) succeeded: publication job 151104115897 reports 18 verified assets and Cosign keyless verification; promotion job 151105098162 pushed the verified digest as latest; terminal job 151105192575 passed. Build jobs intentionally skipped in publishing-only recovery.
+- OCI index digest: `sha256:277bdc8349941e781fa747983c4e8dca64db6331d95ba67463ff2ead2c5e4572`.
+- [PR #68](https://github.com/bruceblink/LatestNews/pull/68) was merged after publication at `51b104c0e71ecbf18ea3b33f638a4d9d8ed7befd`; its separate [main CI](https://github.com/bruceblink/LatestNews/actions/runs/49303443856) succeeded. This preventive fix is not part of the v0.9.3 artifact tree.
+
+No new build, publication, tag change or production deployment is required for this incident. Asset checks are workflow and API evidence, not a fresh independent download/recomputation of all assets. Desktop signing/notarization is not claimed; physical installations and production deployment are separate evidence.
 
 ## Regression tests
 
