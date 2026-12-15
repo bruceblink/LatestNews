@@ -1,4 +1,4 @@
-import { normalizeSourceQualitySampleOrigin } from "./source-quality-sampling";
+import { hasConsistentPublicationTimeCount, normalizeSourceQualitySampleOrigin } from "./source-quality-sampling";
 import {
     assessSourceQualityWindow,
     type SourceQualityAssessment,
@@ -12,6 +12,17 @@ import type {
     SourceQualitySampleRecord,
     SourceQualitySampleStatus,
 } from "./source-quality-sampling";
+
+export interface SourceQualityPublicationTimeCoverage {
+    measuredNonEmptySampleCount: number;
+    unmeasuredNonEmptySampleCount: number;
+    measuredItemCount: number;
+    unmeasuredItemCount: number;
+    publishedItemCount: number;
+    missingPublicationTimeItemCount: number;
+    /** Item-observation ratio for measured records only, absent when their denominator is zero. */
+    measuredItemCoverage?: number;
+}
 
 export interface SourceQualityWindowSummary {
     origin: string;
@@ -27,6 +38,7 @@ export interface SourceQualityWindowSummary {
     nonEmptyRate?: number;
     freshnessP50Ms?: number;
     freshnessP95Ms?: number;
+    publicationTimeCoverage: SourceQualityPublicationTimeCoverage;
     earliestSampledAt?: number;
     latestSampledAt?: number;
     observationDurationMs: number;
@@ -152,8 +164,40 @@ function summarizeSourceRecords(
             : {}),
         ...(sampleCount ? { earliestSampledAt, latestSampledAt } : {}),
         observationDurationMs: sampleCount ? latestSampledAt - earliestSampledAt : 0,
+        publicationTimeCoverage: summarizePublicationTimeCoverage(records),
     };
     return { ...summary, assessment: assessSourceQualityWindow(summary, thresholds) };
+}
+
+function summarizePublicationTimeCoverage(
+    records: readonly SourceQualitySampleRecord[]
+): SourceQualityPublicationTimeCoverage {
+    let measuredNonEmptySampleCount = 0;
+    let unmeasuredNonEmptySampleCount = 0;
+    let measuredItemCount = 0;
+    let unmeasuredItemCount = 0;
+    let publishedItemCount = 0;
+    for (const record of records) {
+        if (!hasConsistentPublicationTimeCount(record)) throw new Error("Inconsistent publication-time item evidence.");
+        if (record.itemCount <= 0) continue;
+        if (record.publishedItemCount === undefined) {
+            unmeasuredNonEmptySampleCount++;
+            unmeasuredItemCount += record.itemCount;
+        } else {
+            measuredNonEmptySampleCount++;
+            measuredItemCount += record.itemCount;
+            publishedItemCount += record.publishedItemCount;
+        }
+    }
+    return {
+        measuredNonEmptySampleCount,
+        unmeasuredNonEmptySampleCount,
+        measuredItemCount,
+        unmeasuredItemCount,
+        publishedItemCount,
+        missingPublicationTimeItemCount: measuredItemCount - publishedItemCount,
+        ...(measuredItemCount ? { measuredItemCoverage: publishedItemCount / measuredItemCount } : {}),
+    };
 }
 
 function getOrigins(records: readonly SourceQualitySampleRecord[]) {

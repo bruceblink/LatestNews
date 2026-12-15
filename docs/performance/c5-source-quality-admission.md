@@ -70,7 +70,24 @@ pnpm source-quality:report --deployment-proof /secure/pages-deployment.json \
 
 本地复验：旧实现新增 8 项失败回归；修复后 7 个专项文件、69 项测试通过。Node 24.24.0 全量 135 文件、798 项通过（首次同时执行 lint、类型检查及全量测试时出现 7 项超时与 1 项清理 hook 超时；独立复跑使用 --maxWorkers=2，保持原测试超时、断言与覆盖范围）。ESLint、Node/Web/Electron 类型检查及 Git diff 检查通过。
 
-## 5. 验收
+## 5. 逐条发布时间覆盖（2026-12-15）
+
+在通过单源响应契约校验后，采样器按返回条目记录 publishedItemCount：仅统计明确 pubDate 可规范为正整数 UTC 毫秒且不晚于 sampledAt 的条目。缺失、无法解析、未来时间及非正时间均不计入有效发布时间；不使用 updatedTime 或其他元数据补造 pubDate。同一时间或同一新闻在不同采样中出现时，按条目观测次数计数，不是全站去重文章数。有效空响应记录 0，失败响应不记录该字段。原最新发布时间与新鲜度沿用同一组有效时间。
+
+每来源窗口新增 publicationTimeCoverage：
+
+- measuredNonEmptySampleCount、unmeasuredNonEmptySampleCount：有测量与无测量的非空样本数量。
+- measuredItemCount、unmeasuredItemCount：相应条目观测数量；旧 JSONL 缺失 publishedItemCount 表示未知，不计作有效或缺失时间。
+- publishedItemCount、missingPublicationTimeItemCount：已测量条目中的有效时间和缺失/无效时间观测数量。
+- measuredItemCoverage：publishedItemCount / measuredItemCount；分母为零时省略该值（未知，而非 0%）。混有旧记录时，这一比例仅适用于已测量子集，并非全窗口的真实覆盖率。
+
+报告原始描述性窗口可包括降级缓存条目；严格准入窗口继续将降级、陈旧缓存和失败按不健康处理，不将其条目计入严格窗口的逐条覆盖率。相同 run/round/source 的副本去重仍由严格准入完成。接受已存在的契约版本 1 数据，不回填新字段，不将统计缺失等同于实际新闻时间缺失；若已提供新字段，则拒绝超量、非整数、负数及与 freshnessMs/newestPublishedAt 矛盾的证据。
+
+例如 30 条新闻仅 1 条有时间，样本级 freshnessCoverage 仍可为 100%，条目级 measuredItemCoverage 则为 1/30（3.33%）。这是合成示例，不是公网观测。原样本级 80% 门禁及其他阈值不变，新增比例用于定位掘金等来源时间字段缺失，不代表已取得逐条时间质量 SLO 或七天观测通过。回退只撤销工具变更，不修改历史采样。
+
+本地回归：18 项失败断言先在旧实现复现，修复后 7 个专项文件、82 项测试通过；全量 135 文件、811 项测试通过（Node 24.24.0，两个工作进程，原超时不变）；ESLint、Node/Web/Electron 类型检查和 Git diff 检查通过。CLI 通过本地回环服务器验证采样 JSONL 和报告统计的一致性；没有公网采样或生产状态变更。
+
+## 6. 验收
 
 新增合成七天窗口、真实 Pages 域名形态、部署混合、冲突副本、实际间隔、覆盖不足、缓存降级及命令行拒绝回归。真实 Cloudflare API 只读核查确认既有正式部署的域名确有项目后缀；隔离手工部署的 trigger 为 ad_hoc，故不混入观察模式。此次不产生真实七天观察结果；C5-B 二次部署应用级 persistence、原生恢复及 C5 真实来源观察仍未关闭。回退只撤销本切片的工具和文档，不改写原始 JSONL。
 

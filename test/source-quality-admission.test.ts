@@ -153,6 +153,43 @@ describe("C5 source quality deployment admission", () => {
         expect(report(missing).sources[0]?.freshnessCoverage).toBeCloseTo(1 / 169);
     });
 
+    it("reports item-level coverage separately without changing the sample-level gate", () => {
+        const records = samples().map((record, i) => ({
+            ...record,
+            itemCount: 30,
+            publishedItemCount: 1,
+            ...(i === 0 ? { status: "stale-cache" as const } : {}),
+            ...(i === 1 ? { publishedItemCount: undefined } : {}),
+        }));
+        const result = report(records);
+        expect(result.status).toBe("eligible-for-review");
+        expect(result.sources[0]).toMatchObject({
+            freshnessCoverage: 168 / 169,
+            publicationTimeCoverage: {
+                measuredNonEmptySampleCount: 167,
+                unmeasuredNonEmptySampleCount: 1,
+                measuredItemCount: 167 * 30,
+                unmeasuredItemCount: 30,
+                publishedItemCount: 167,
+                missingPublicationTimeItemCount: 167 * 29,
+                measuredItemCoverage: 1 / 30,
+            },
+        });
+    });
+
+    it("blocks impossible per-item counts without invalidating prior contract-valid records", () => {
+        const records = samples();
+        expect(report(records).status).toBe("eligible-for-review");
+        expect(report(records.map((r, i) => (i === 0 ? { ...r, publishedItemCount: 3 } : r)))).toMatchObject({
+            status: "blocked",
+            invalidCount: 1,
+        });
+        expect(report(records.map((r, i) => (i === 0 ? { ...r, publishedItemCount: 0 } : r)))).toMatchObject({
+            status: "blocked",
+            invalidCount: 1,
+        });
+    });
+
     it("retains fallback and failed attempts in denominators and rejects impossible freshness", () => {
         const degraded = samples().map((r, i) => (i < 30 ? { ...r, status: "degraded-cache" as const } : r));
         expect(report(degraded).sources[0]?.successRate).toBeCloseTo(139 / 169);

@@ -35,6 +35,8 @@ export interface SourceQualitySampleRecord {
     httpStatus?: number;
     status: SourceQualitySampleStatus;
     itemCount: number;
+    /** Count of returned items with a valid explicit publication time; absent on older or failed samples. */
+    publishedItemCount?: number;
     newestPublishedAt?: number;
     freshnessMs?: number;
     error?: string;
@@ -109,11 +111,12 @@ export async function sampleSourceQuality(
             return invalidResponseRecord(source, origin, startedAt, now(), response.status);
         }
         const sampledAt = now();
-        const newestPublishedAt = getNewestPublishedAt(parsed.items, sampledAt);
+        const { publishedItemCount, newestPublishedAt } = getPublicationTimeStats(parsed.items, sampledAt);
         return createRecord(source, origin, startedAt, sampledAt, {
             httpStatus: response.status,
             status: parsed.status,
             itemCount: parsed.items.length,
+            publishedItemCount,
             ...(newestPublishedAt !== undefined
                 ? { newestPublishedAt, freshnessMs: sampledAt - newestPublishedAt }
                 : {}),
@@ -200,20 +203,39 @@ async function readJson(response: Response, maxResponseBytes: number): Promise<u
     }
 }
 
-function getNewestPublishedAt(items: readonly unknown[], sampledAt: number): number | undefined {
+function getPublicationTimeStats(items: readonly { pubDate?: unknown }[], sampledAt: number) {
     const timestamps = items
-        .filter(isRecord)
         .map((item) => articleTimestamp(item.pubDate))
-        .filter((value): value is number => value !== null && value <= sampledAt);
-    return timestamps.length ? Math.max(...timestamps) : undefined;
+        .filter((value): value is number => value !== null && value > 0 && value <= sampledAt);
+    return {
+        publishedItemCount: timestamps.length,
+        newestPublishedAt: timestamps.length ? Math.max(...timestamps) : undefined,
+    };
+}
+
+/** Older records do not prove item-level coverage; present counts must agree with freshness evidence. */
+export function hasConsistentPublicationTimeCount(record: SourceQualitySampleRecord): boolean {
+    const { publishedItemCount, itemCount, newestPublishedAt, freshnessMs, sampledAt } = record;
+    if (publishedItemCount === undefined) return true;
+    if (
+        !Number.isSafeInteger(itemCount) ||
+        !Number.isSafeInteger(publishedItemCount) ||
+        publishedItemCount < 0 ||
+        publishedItemCount > itemCount
+    )
+        return false;
+    if (publishedItemCount === 0) return newestPublishedAt === undefined && freshnessMs === undefined;
+    return (
+        newestPublishedAt !== undefined &&
+        Number.isSafeInteger(newestPublishedAt) &&
+        newestPublishedAt > 0 &&
+        newestPublishedAt <= sampledAt &&
+        freshnessMs === sampledAt - newestPublishedAt
+    );
 }
 
 function isLocalhost(hostname: string) {
     return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1";
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function getErrorMessage(error: unknown) {

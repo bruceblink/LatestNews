@@ -81,7 +81,11 @@ describe("source quality commands", () => {
             timeoutMs: 20_000,
             responseContractVersion: 1,
         });
-        expect(records.every((record) => record.status === "success" && record.itemCount === 1)).toBe(true);
+        expect(
+            records.every(
+                (record) => record.status === "success" && record.itemCount === 1 && record.publishedItemCount === 1
+            )
+        ).toBe(true);
         expect(records[1]!.run).toEqual(records[0]!.run);
 
         const output = join(directory, "report.json");
@@ -107,6 +111,14 @@ describe("source quality commands", () => {
             samplingRuns: [records[0]!.run],
         });
         expect(report.sources).toHaveLength(11);
+        expect(report.sources.find((source: { sourceId: string }) => source.sourceId === "anquanke")).toMatchObject({
+            publicationTimeCoverage: {
+                measuredItemCount: 2,
+                publishedItemCount: 2,
+                measuredItemCoverage: 1,
+                unmeasuredItemCount: 0,
+            },
+        });
         expect(
             report.sources.every(
                 (source: { assessment: { status: string } }) => source.assessment.status === "insufficient-data"

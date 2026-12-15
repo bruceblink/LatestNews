@@ -41,6 +41,12 @@ describe("source quality JSONL records", () => {
         { durationMs: -1 },
         { itemCount: 0.5 },
         { freshnessMs: "100" },
+        { publishedItemCount: -1 },
+        { publishedItemCount: 3 },
+        { publishedItemCount: 0.5 },
+        { publishedItemCount: 1 },
+        { publishedItemCount: 0, newestPublishedAt: 900, freshnessMs: 100 },
+        { publishedItemCount: 1, newestPublishedAt: 900, freshnessMs: 101 },
         { newestPublishedAt: -1 },
         { httpStatus: 99 },
         { origin: "https://user:secret@news.example.com" },
@@ -58,6 +64,13 @@ describe("source quality JSONL records", () => {
     it("retains response contract provenance and accepts older descriptive records", () => {
         const current = { ...legacyRecord, run: { ...run, responseContractVersion: 1 }, round: 1 };
         expect(parseSourceQualitySampleRecords(JSON.stringify(current))).toEqual([current]);
+    });
+
+    it("round-trips measured coverage while retaining unknown legacy coverage", () => {
+        const zero = { ...legacyRecord, publishedItemCount: 0 };
+        const one = { ...legacyRecord, publishedItemCount: 1, newestPublishedAt: 900, freshnessMs: 100 };
+        const lines = [legacyRecord, zero, one].map((record) => JSON.stringify(record)).join("\n");
+        expect(parseSourceQualitySampleRecords(lines)).toEqual([legacyRecord, zero, one]);
     });
 
     it("rejects malformed JSON without echoing the payload", () => {

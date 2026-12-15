@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { defaultSourceQualityThresholds } from "./source-quality-policy";
 import { createSourceQualityWindowReport } from "./source-quality-window";
 import { matchesSourceQualityDeployment } from "./source-quality-deployment";
-import { SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION } from "./source-quality-sampling";
+import { hasConsistentPublicationTimeCount, SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION } from "./source-quality-sampling";
 
 import type { SourceQualityDeployment } from "./source-quality-deployment";
 import type { SourceQualitySampleRecord } from "./source-quality-sampling";
@@ -77,7 +77,8 @@ export function createSourceQualityAdmissionReport(
             record.durationMs < 0 ||
             record.sampledAt - record.durationMs < run.startedAt ||
             record.kind !== expectedSources.find((source) => source.id === record.sourceId)?.kind ||
-            !validFreshness(record)
+            !validFreshness(record) ||
+            !hasConsistentPublicationTimeCount(record)
         ) {
             invalidCount++;
             continue;
@@ -94,6 +95,7 @@ export function createSourceQualityAdmissionReport(
                   ...record,
                   status: "error",
                   itemCount: 0,
+                  publishedItemCount: undefined,
                   newestPublishedAt: undefined,
                   freshnessMs: undefined,
               }
