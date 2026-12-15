@@ -55,6 +55,52 @@ describe("source quality window", () => {
         });
     });
 
+    it("aggregates publication-time observations by item, separating unmeasured legacy records", () => {
+        const report = createSourceQualityWindowReport(
+            [
+                sample({ itemCount: 30, publishedItemCount: 1, newestPublishedAt: 900 }),
+                sample({ itemCount: 2, publishedItemCount: 2, newestPublishedAt: 900 }),
+                sample({ itemCount: 7, publishedItemCount: 0, freshnessMs: undefined }),
+                sample({ itemCount: 12 }),
+                sample({ itemCount: 0, publishedItemCount: 0, status: "empty", freshnessMs: undefined }),
+                sample({ itemCount: 0, status: "error", freshnessMs: undefined }),
+            ],
+            { generatedAt: 2_000 }
+        );
+        expect(report.sources[0]?.publicationTimeCoverage).toEqual({
+            measuredNonEmptySampleCount: 3,
+            unmeasuredNonEmptySampleCount: 1,
+            measuredItemCount: 39,
+            unmeasuredItemCount: 12,
+            publishedItemCount: 3,
+            missingPublicationTimeItemCount: 36,
+            measuredItemCoverage: 3 / 39,
+        });
+    });
+
+    it("does not invent zero or complete item-level coverage for older or empty windows", () => {
+        const report = createSourceQualityWindowReport(
+            [sample({ itemCount: 3 }), sample({ itemCount: 0, publishedItemCount: 0, freshnessMs: undefined })],
+            { generatedAt: 2_000 }
+        );
+        expect(report.sources[0]?.publicationTimeCoverage).toEqual({
+            measuredNonEmptySampleCount: 0,
+            unmeasuredNonEmptySampleCount: 1,
+            measuredItemCount: 0,
+            unmeasuredItemCount: 3,
+            publishedItemCount: 0,
+            missingPublicationTimeItemCount: 0,
+        });
+    });
+
+    it("rejects contradictory item-level publication evidence passed directly to a report", () => {
+        expect(() =>
+            createSourceQualityWindowReport([sample({ itemCount: 2, publishedItemCount: 3, newestPublishedAt: 900 })], {
+                generatedAt: 2_000,
+            })
+        ).toThrow(/publication/i);
+    });
+
     it("keeps unsampled watchlist sources visible for a known origin", () => {
         const report = createSourceQualityWindowReport([sample()], {
             expectedSources: sourceQualityWatchlist,

@@ -58,6 +58,7 @@ describe("source quality sampling", () => {
             sourceId: "anquanke",
             status: "success",
             itemCount: 2,
+            publishedItemCount: 2,
             newestPublishedAt: sampledAt - 30_000,
             freshnessMs: 30_000,
             httpStatus: 200,
@@ -82,6 +83,8 @@ describe("source quality sampling", () => {
                     )
                 ),
         });
+        expect(result.publishedItemCount).toBe(1);
+        expect(result.itemCount).toBe(4);
         expect(result.newestPublishedAt).toBe(now - 60000);
         expect(result.freshnessMs).toBe(60000);
     });
@@ -95,6 +98,7 @@ describe("source quality sampling", () => {
                 new Response(JSON.stringify(payload([{}, { pubDate: -1 }, { pubDate: "2026-11-30T00:00:00Z" }]))),
         });
         expect(result.itemCount).toBe(3);
+        expect(result.publishedItemCount).toBe(0);
         expect(result.newestPublishedAt).toBeUndefined();
         expect(result.freshnessMs).toBeUndefined();
     });
@@ -122,6 +126,7 @@ describe("source quality sampling", () => {
         expect(result).toMatchObject({ status: "invalid-response", itemCount: 0, httpStatus: 200 });
         expect(result.freshnessMs).toBeUndefined();
         expect(result.newestPublishedAt).toBeUndefined();
+        expect(result.publishedItemCount).toBeUndefined();
     });
 
     it("records malformed JSON without retaining the payload", async () => {
@@ -142,7 +147,27 @@ describe("source quality sampling", () => {
             origin: "http://localhost:3000",
             fetchImpl: async () => new Response(JSON.stringify(payload([], "empty"))),
         });
-        expect(result).toMatchObject({ status: "empty", itemCount: 0, httpStatus: 200 });
+        expect(result).toMatchObject({ status: "empty", itemCount: 0, publishedItemCount: 0, httpStatus: 200 });
+    });
+
+    it("counts valid publication observations rather than unique times or update times", async () => {
+        const now = Date.parse("2026-12-15T00:00:00Z");
+        const result = await sampleSourceQuality(source, {
+            origin: "http://localhost:3000",
+            now: () => now,
+            fetchImpl: async () =>
+                new Response(
+                    JSON.stringify(
+                        payload([
+                            { pubDate: now - 1_000 },
+                            { pubDate: now - 1_000 },
+                            { pubDate: now + 1 },
+                            { extra: { date: now - 1_000 } },
+                        ])
+                    )
+                ),
+        });
+        expect(result).toMatchObject({ itemCount: 4, publishedItemCount: 2, newestPublishedAt: now - 1_000 });
     });
 
     it("records HTTP failures without retaining the response body", async () => {

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { sourceQualityDeploymentSchema } from "./source-quality-deployment";
 import {
+    hasConsistentPublicationTimeCount,
     normalizeSourceQualitySampleOrigin,
     SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION,
 } from "./source-quality-sampling";
@@ -41,13 +42,15 @@ const sampleRecordSchema = z
             "error",
         ]),
         itemCount: z.number().int().nonnegative(),
+        publishedItemCount: z.number().int().nonnegative().optional(),
         newestPublishedAt: timestamp.optional(),
         freshnessMs: duration.optional(),
         error: z.string().optional(),
         run: samplingRunSchema.optional(),
         round: z.number().int().positive().optional(),
     })
-    .refine((record) => (record.run === undefined) === (record.round === undefined));
+    .refine((record) => (record.run === undefined) === (record.round === undefined))
+    .refine(hasConsistentPublicationTimeCount);
 
 /** Validate every JSONL line, including legacy records, without echoing potentially sensitive payloads. */
 export function parseSourceQualitySampleRecords(content: string): SourceQualitySampleRecord[] {
