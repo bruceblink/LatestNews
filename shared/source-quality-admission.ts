@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { defaultSourceQualityThresholds } from "./source-quality-policy";
 import { createSourceQualityWindowReport } from "./source-quality-window";
 import { matchesSourceQualityDeployment } from "./source-quality-deployment";
+import { SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION } from "./source-quality-sampling";
 
 import type { SourceQualityDeployment } from "./source-quality-deployment";
 import type { SourceQualitySampleRecord } from "./source-quality-sampling";
@@ -69,6 +70,7 @@ export function createSourceQualityAdmissionReport(
             !matchesSourceQualityDeployment(run.deployment, deployment) ||
             !/^[a-f0-9]{40}$/.test(run.commit) ||
             run.workingTreeDirty ||
+            run.responseContractVersion !== SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION ||
             run.intervalMs < SOURCE_QUALITY_MIN_INTERVAL_MS ||
             run.startedAt < deployment.deployedAt ||
             !Number.isSafeInteger(record.durationMs) ||

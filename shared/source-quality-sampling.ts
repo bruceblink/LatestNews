@@ -1,10 +1,12 @@
 import type { SourceResponseStatus } from "@shared/source-response-status";
 
 import { articleTimestamp } from "./article-time";
+import { validateSourceItemsResponse } from "./source-response-schema";
 
 import type { SourceQualityDeployment } from "./source-quality-deployment";
 import type { SourceQualityWatchlistEntry } from "./source-quality-watchlist";
 
+export const SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION = 1;
 export const SOURCE_QUALITY_SAMPLE_TIMEOUT_MS = 20_000;
 export const SOURCE_QUALITY_SAMPLE_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 
@@ -19,6 +21,7 @@ export interface SourceQualitySamplingRun {
     nodeVersion: string;
     intervalMs: number;
     timeoutMs: number;
+    responseContractVersion?: typeof SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION;
     deployment?: SourceQualityDeployment;
 }
 
@@ -91,8 +94,20 @@ export async function sampleSourceQuality(
             });
         }
 
-        const body = await readJson(response, maxResponseBytes);
-        const parsed = parseSourceItemsResponse(body);
+        let body: unknown;
+        try {
+            body = await readJson(response, maxResponseBytes);
+        } catch (error) {
+            if (error instanceof SyntaxError)
+                return invalidResponseRecord(source, origin, startedAt, now(), response.status);
+            throw error;
+        }
+        let parsed;
+        try {
+            parsed = validateSourceItemsResponse(body, source.id).data;
+        } catch {
+            return invalidResponseRecord(source, origin, startedAt, now(), response.status);
+        }
         const sampledAt = now();
         const newestPublishedAt = getNewestPublishedAt(parsed.items, sampledAt);
         return createRecord(source, origin, startedAt, sampledAt, {
@@ -115,9 +130,19 @@ export async function sampleSourceQuality(
     }
 }
 
-interface ParsedSourceItemsResponse {
-    status: SourceResponseStatus;
-    items: readonly unknown[];
+function invalidResponseRecord(
+    source: SourceQualityWatchlistEntry,
+    origin: string,
+    startedAt: number,
+    sampledAt: number,
+    httpStatus: number
+) {
+    return createRecord(source, origin, startedAt, sampledAt, {
+        httpStatus,
+        status: "invalid-response",
+        itemCount: 0,
+        error: "invalid source items response",
+    });
 }
 
 function createRecord(
@@ -141,6 +166,7 @@ function createRecord(
 async function readJson(response: Response, maxResponseBytes: number): Promise<unknown> {
     const contentLength = Number(response.headers.get("content-length"));
     if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
+        await response.body?.cancel().catch(() => undefined);
         throw new Error(`response exceeds ${maxResponseBytes} bytes`);
     }
 
@@ -174,33 +200,12 @@ async function readJson(response: Response, maxResponseBytes: number): Promise<u
     }
 }
 
-function parseSourceItemsResponse(value: unknown): ParsedSourceItemsResponse {
-    if (!isRecord(value) || !isRecord(value.data) || !Array.isArray(value.data.items)) {
-        throw new Error("invalid source items response");
-    }
-    const status = value.data.status;
-    if (!isSourceResponseStatus(status)) {
-        throw new Error("invalid source response status");
-    }
-    return { status, items: value.data.items };
-}
-
 function getNewestPublishedAt(items: readonly unknown[], sampledAt: number): number | undefined {
     const timestamps = items
         .filter(isRecord)
         .map((item) => articleTimestamp(item.pubDate))
         .filter((value): value is number => value !== null && value <= sampledAt);
     return timestamps.length ? Math.max(...timestamps) : undefined;
-}
-
-function isSourceResponseStatus(value: unknown): value is SourceResponseStatus {
-    return (
-        value === "success" ||
-        value === "cache" ||
-        value === "degraded-cache" ||
-        value === "stale-cache" ||
-        value === "empty"
-    );
 }
 
 function isLocalhost(hostname: string) {

@@ -39,6 +39,7 @@ function samples(count = 169): SourceQualitySampleRecord[] {
         nodeVersion: "v24.24.0",
         intervalMs: 60 * minute,
         timeoutMs: 20_000,
+        responseContractVersion: 1 as const,
         deployment: deployment(),
     };
     return Array.from({ length: count }, (_, i) => {
@@ -100,6 +101,14 @@ describe("C5 source quality deployment admission", () => {
         const result = report(samples());
         expect(result.status).toBe("eligible-for-review");
         expect(result.sources[0]).toMatchObject({ sampleCount: 169, freshnessCoverage: 1, status: "passing" });
+    });
+
+    it("retains legacy sampler records for description only, not admission", () => {
+        const legacy = samples().map((record) => ({
+            ...record,
+            run: { ...record.run!, responseContractVersion: undefined },
+        }));
+        expect(report(legacy)).toMatchObject({ status: "blocked", admittedCount: 0, invalidCount: 169 });
     });
 
     it("deduplicates identical copies, but blocks conflicting repeated run/round records", () => {

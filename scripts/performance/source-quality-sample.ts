@@ -12,6 +12,7 @@ import {
     sampleSourceQuality,
     SOURCE_QUALITY_SAMPLE_TIMEOUT_MS,
     normalizeSourceQualitySampleOrigin,
+    SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION,
 } from "../../shared/source-quality-sampling";
 
 import type { SourceQualitySamplingRun } from "../../shared/source-quality-sampling";
@@ -65,6 +66,7 @@ const run: SourceQualitySamplingRun = {
     nodeVersion: process.version,
     intervalMs: options.intervalMs,
     timeoutMs: options.timeoutMs,
+    responseContractVersion: SOURCE_QUALITY_RESPONSE_CONTRACT_VERSION,
     ...(deployment ? { deployment } : {}),
 };
 if (
