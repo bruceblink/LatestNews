@@ -96,6 +96,8 @@ cosign verify \
 
 ## 7. 发布验收记录
 
+[v0.9.3 正式发布恢复记录](release-recovery.md#v093-recovery-completed) 已核对。v0.9.3 是最新不可变 Release（2026-12-15 核验）；不重复执行本节旧候选示例，不变更已有 Tag。
+
 每次正式发布记录：版本、准备 PR、目标 SHA、三个 CI run ID、Tag 指向、发布 run ID、镜像 index digest/平台/烟测/签名身份及结果、桌面签名及公证状态、GitHub Release URL/ID/不可变状态/18 项资产复核、最新镜像提升结果，以及 Web/Pages、D1、真实来源、实机验收与回退限制。
 
 参考：[GitHub Actions 工作流运行 API](https://docs.github.com/rest/actions/workflow-runs)、[Sigstore Cosign CI](https://docs.sigstore.dev/quickstart/quickstart-ci/)、[部署运维](deployment.md)、[桌面应用更新](04-desktop-updates.md)。
