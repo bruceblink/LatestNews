@@ -48,10 +48,16 @@ describe("source quality JSONL records", () => {
         { run },
         { round: 1 },
         { run: { ...run, commit: "invalid" }, round: 1 },
+        { run: { ...run, responseContractVersion: 2 }, round: 1 },
     ])("rejects invalid metrics or metadata with a line number: %j", (overrides) => {
         const content = `${JSON.stringify(legacyRecord)}\n${JSON.stringify({ ...legacyRecord, ...overrides })}`;
 
         expect(() => parseSourceQualitySampleRecords(content)).toThrow("Invalid source quality sample on line 2.");
+    });
+
+    it("retains response contract provenance and accepts older descriptive records", () => {
+        const current = { ...legacyRecord, run: { ...run, responseContractVersion: 1 }, round: 1 };
+        expect(parseSourceQualitySampleRecords(JSON.stringify(current))).toEqual([current]);
     });
 
     it("rejects malformed JSON without echoing the payload", () => {

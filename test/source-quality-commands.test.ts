@@ -13,7 +13,26 @@ const sampleScript = resolve("scripts/performance/source-quality-sample.ts");
 const reportScript = resolve("scripts/performance/source-quality-report.ts");
 const server = createServer((_request, response) => {
     response.setHeader("content-type", "application/json");
-    response.end(JSON.stringify({ data: { status: "success", items: [{ pubDate: Date.now() - 1_000 }] } }));
+    const now = Date.now();
+    response.end(
+        JSON.stringify({
+            data: {
+                id: "anquanke",
+                status: "success",
+                updatedTime: now,
+                items: [{ id: "1", title: "Article", url: "https://example.test/news", pubDate: now - 1_000 }],
+            },
+            meta: {
+                sourceId: "anquanke",
+                status: "success",
+                generatedAt: now,
+                itemCount: 1,
+                unfilteredItemCount: 1,
+                limit: 30,
+            },
+            errors: [],
+        })
+    );
 });
 let directory: string;
 let origin: string;
@@ -56,7 +75,13 @@ describe("source quality commands", () => {
 
         expect(records).toHaveLength(2);
         expect(records.map((record) => record.round)).toEqual([1, 2]);
-        expect(records[0]!.run).toMatchObject({ nodeVersion: process.version, intervalMs: 0, timeoutMs: 20_000 });
+        expect(records[0]!.run).toMatchObject({
+            nodeVersion: process.version,
+            intervalMs: 0,
+            timeoutMs: 20_000,
+            responseContractVersion: 1,
+        });
+        expect(records.every((record) => record.status === "success" && record.itemCount === 1)).toBe(true);
         expect(records[1]!.run).toEqual(records[0]!.run);
 
         const output = join(directory, "report.json");

@@ -6,6 +6,27 @@ import { sampleSourceQuality, normalizeSourceQualitySampleOrigin } from "../shar
 const source = getSourceQualityWatchlistEntry("anquanke");
 if (!source) throw new Error("anquanke must remain in the source quality watchlist");
 
+function payload(items: Record<string, unknown>[], status = "success") {
+    const normalized = items.map((item, index) => ({
+        id: String(index),
+        title: "Article",
+        url: "https://example.test/news/" + index,
+        ...item,
+    }));
+    return {
+        data: { id: "anquanke", status, updatedTime: 100, items: normalized },
+        meta: {
+            sourceId: "anquanke",
+            status,
+            generatedAt: 100,
+            itemCount: items.length,
+            unfilteredItemCount: items.length,
+            limit: 30,
+        },
+        errors: [],
+    };
+}
+
 describe("source quality sampling", () => {
     it("accepts HTTPS origins and localhost HTTP origins only", () => {
         expect(normalizeSourceQualitySampleOrigin("https://news.example.com/")).toBe("https://news.example.com");
@@ -21,15 +42,12 @@ describe("source quality sampling", () => {
             now: () => sampledAt,
             fetchImpl: async () =>
                 new Response(
-                    JSON.stringify({
-                        data: {
-                            status: "success",
-                            items: [
-                                { title: "Old", pubDate: sampledAt - 120_000 },
-                                { title: "Newest", pubDate: new Date(sampledAt - 30_000).toISOString() },
-                            ],
-                        },
-                    }),
+                    JSON.stringify(
+                        payload([
+                            { title: "Old", pubDate: sampledAt - 120_000 },
+                            { title: "Newest", pubDate: new Date(sampledAt - 30_000).toISOString() },
+                        ])
+                    ),
                     { status: 200, headers: { "content-type": "application/json" } }
                 ),
         });
@@ -54,17 +72,14 @@ describe("source quality sampling", () => {
             now: () => now,
             fetchImpl: async () =>
                 new Response(
-                    JSON.stringify({
-                        data: {
-                            status: "success",
-                            items: [
-                                { pubDate: "2026-11-30T00:00:00Z" },
-                                { pubDate: 0 },
-                                { pubDate: "2026-11-28T23:00:00" },
-                                { pubDate: String((now - 60000) / 1000) },
-                            ],
-                        },
-                    })
+                    JSON.stringify(
+                        payload([
+                            { pubDate: "2026-11-30T00:00:00Z" },
+                            { pubDate: 0 },
+                            { pubDate: "2026-11-28T23:00:00" },
+                            { pubDate: String((now - 60000) / 1000) },
+                        ])
+                    )
                 ),
         });
         expect(result.newestPublishedAt).toBe(now - 60000);
@@ -77,15 +92,57 @@ describe("source quality sampling", () => {
             origin: "http://127.0.0.1:3000",
             now: () => now,
             fetchImpl: async () =>
-                new Response(
-                    JSON.stringify({
-                        data: { status: "success", items: [{}, { pubDate: -1 }, { pubDate: "2026-11-30T00:00:00Z" }] },
-                    })
-                ),
+                new Response(JSON.stringify(payload([{}, { pubDate: -1 }, { pubDate: "2026-11-30T00:00:00Z" }]))),
         });
         expect(result.itemCount).toBe(3);
         expect(result.newestPublishedAt).toBeUndefined();
         expect(result.freshnessMs).toBeUndefined();
+    });
+
+    it.each([
+        ["missing metadata", { data: payload([{}]).data }],
+        [
+            "wrong source",
+            {
+                ...payload([{}]),
+                data: { ...payload([{}]).data, id: "weibo" },
+                meta: { ...payload([{}]).meta, sourceId: "weibo" },
+            },
+        ],
+        ["wrong count", { ...payload([{}]), meta: { ...payload([{}]).meta, itemCount: 2 } }],
+        ["invalid item", payload([{ id: undefined, pubDate: 100 }])],
+        ["invalid URL", payload([{ url: "javascript:alert(1)" }])],
+        ["oversized result", payload(Array.from({ length: 31 }, () => ({})))],
+        ["empty with items", payload([{}], "empty")],
+    ])("records invalid response for %s", async (_name, body) => {
+        const result = await sampleSourceQuality(source, {
+            origin: "http://localhost:3000",
+            fetchImpl: async () => new Response(JSON.stringify(body)),
+        });
+        expect(result).toMatchObject({ status: "invalid-response", itemCount: 0, httpStatus: 200 });
+        expect(result.freshnessMs).toBeUndefined();
+        expect(result.newestPublishedAt).toBeUndefined();
+    });
+
+    it("records malformed JSON without retaining the payload", async () => {
+        const result = await sampleSourceQuality(source, {
+            origin: "http://localhost:3000",
+            fetchImpl: async () => new Response("private-invalid-payload"),
+        });
+        expect(result).toMatchObject({
+            status: "invalid-response",
+            itemCount: 0,
+            httpStatus: 200,
+            error: "invalid source items response",
+        });
+    });
+
+    it("accepts a contract-valid empty response", async () => {
+        const result = await sampleSourceQuality(source, {
+            origin: "http://localhost:3000",
+            fetchImpl: async () => new Response(JSON.stringify(payload([], "empty"))),
+        });
+        expect(result).toMatchObject({ status: "empty", itemCount: 0, httpStatus: 200 });
     });
 
     it("records HTTP failures without retaining the response body", async () => {
