@@ -10,6 +10,7 @@ type InsightsResponseOptions = {
     partial?: boolean;
     sourceActivity?: Array<{ sourceId: string; sourceName: string; itemCount: number }>;
     headlines?: string[];
+    publicationTimes?: unknown[];
 };
 
 type MockOptions = {
@@ -95,6 +96,92 @@ test("uses the returned headline and shows a neutral empty state", async ({ page
     await expect.poll(() => mocks.insightsRequests.at(-1)?.sources).toEqual(["weibo"]);
     await expect(page.getByText("暂无热点", { exact: true })).toBeVisible();
     await expect(page.locator(".insights-page-status").first()).toContainText("暂无内容");
+});
+
+test("renders accurate publication labels and updates them from the shared clock", async ({ page }) => {
+    const now = Date.now();
+    await page.clock.install({ time: new Date(now) });
+    const publishedAt = now - 5 * 60_000;
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                headlines: [firstHeadline, secondHeadline, "较早热点", "缺失发布时间"],
+                publicationTimes: [publishedAt, now + 86_400_000, now - 2 * 86_400_000],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    const first = page.locator(".insights-hot-row").filter({ hasText: firstHeadline });
+    const future = page.locator(".insights-hot-row").filter({ hasText: secondHeadline });
+    const older = page.locator(".insights-hot-row").filter({ hasText: "较早热点" });
+    const missing = page.locator(".insights-hot-row").filter({ hasText: "缺失发布时间" });
+    await expect(first.locator("time")).toHaveText("5 分钟前");
+    await expect(first.locator("time")).toHaveAttribute("datetime", new Date(publishedAt).toISOString());
+    await expect(future.getByText("时间未知", { exact: true })).toBeVisible();
+    await expect(future.locator("time")).toHaveCount(0);
+    await expect(older.locator("time")).toHaveText("2 天前");
+    await expect(missing.getByRole("link", { name: "缺失发布时间", exact: true })).toBeVisible();
+    await expect(missing.locator("time")).toHaveCount(0);
+    await page.clock.fastForward(60_000);
+    await expect(first.locator("time")).toHaveText("6 分钟前");
+});
+
+test("keeps headlines readable with malformed remote publication times", async ({ page }) => {
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                headlines: [firstHeadline, secondHeadline, "非整数时间", "负数时间"],
+                publicationTimes: [8_640_000_000_000_001, "2026-02-30T10:00:00Z", Date.now() - 0.5, -1],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    for (const title of [firstHeadline, secondHeadline, "非整数时间", "负数时间"]) {
+        const row = page.locator(".insights-hot-row").filter({ hasText: title });
+        await expect(row.getByRole("link", { name: title, exact: true })).toBeVisible();
+        await expect(row.getByText("时间未知", { exact: true })).toBeVisible();
+        await expect(row.locator("time")).toHaveCount(0);
+    }
+});
+
+test("restores an old insight cache containing a bad publication time without losing other headlines", async ({
+    page,
+}) => {
+    const publishedAt = Date.now() - 5 * 60_000;
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                headlines: [firstHeadline, secondHeadline],
+                publicationTimes: [publishedAt, publishedAt],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect
+        .poll(() => page.evaluate(() => Boolean(localStorage.getItem("latestnews:news-reload-cache:v1"))))
+        .toBe(true);
+    const changed = await page.evaluate(() => {
+        const key = "latestnews:news-reload-cache:v1";
+        const snapshots = JSON.parse(localStorage.getItem(key)!);
+        for (const snapshot of snapshots) {
+            const rankings = snapshot.data?.data?.hotRankings;
+            if (!Array.isArray(rankings) || rankings.length !== 2) continue;
+            rankings[0].publishedAt = 8_640_000_000_000_001;
+            localStorage.setItem(key, JSON.stringify(snapshots));
+            return true;
+        }
+        return false;
+    });
+    expect(changed).toBe(true);
+    await page.reload();
+    const invalid = page.locator(".insights-hot-row").filter({ hasText: firstHeadline });
+    const valid = page.locator(".insights-hot-row").filter({ hasText: secondHeadline });
+    await expect(invalid.getByText("时间未知", { exact: true })).toBeVisible();
+    await expect(invalid.locator("time")).toHaveCount(0);
+    await expect(valid.locator("time")).toHaveAttribute("datetime", new Date(publishedAt).toISOString());
+    await expect(page.locator(".insights-page-status").first()).toContainText("本地缓存");
+    expect(mocks.insightsRequests).toHaveLength(1);
 });
 
 test("does not report success while pending and reports partial results", async ({ page }) => {
@@ -559,6 +646,7 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
                 url: `https://example.test/insights/${index + 1}`,
                 sourceId: index % 2 === 0 ? "hackernews" : "weibo",
                 sourceName: index % 2 === 0 ? "Hacker News" : "微博",
+                publishedAt: options.publicationTimes?.[index],
                 score: 90 - index,
                 sources: [index % 2 === 0 ? "hackernews" : "weibo"],
                 sourceNames: [index % 2 === 0 ? "Hacker News" : "微博"],

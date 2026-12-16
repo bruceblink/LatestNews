@@ -1,5 +1,5 @@
 import { atom, useAtomValue } from "jotai";
-import { relativeTime } from "@shared/utils.ts";
+import { relativeTime, relativeTimeFromMilliseconds } from "@shared/utils.ts";
 
 // One clock and visibility listener per store, shared by all mounted labels.
 export const relativeTimeClockAtom = atom(0);
@@ -28,4 +28,10 @@ export function useRelativeTime(timestamp: string | number) {
     // Invalid replacements must not retain an earlier article's label.
     useAtomValue(relativeTimeClockAtom);
     return relativeTime(timestamp);
+}
+
+/** Insights publishes UTC milliseconds, not raw source timestamp values. */
+export function useRelativePublicationTime(timestamp: unknown) {
+    useAtomValue(relativeTimeClockAtom);
+    return relativeTimeFromMilliseconds(timestamp, "elapsed");
 }
