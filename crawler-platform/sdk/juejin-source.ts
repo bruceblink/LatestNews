@@ -7,6 +7,8 @@ export const JUEJIN_RANK_URL =
 export const JUEJIN_DETAIL_LIMIT = 8;
 export const JUEJIN_DETAIL_BUDGET_MS = 1800;
 const ITEM_LIMIT = 30;
+const CACHE_LIMIT = 512;
+const CACHE_TTL_MS = 86400000;
 type Article = { title: string; url: string; publishedAt?: number };
 const record = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value);
@@ -87,6 +89,7 @@ export function parseJuejinPublication(html: string, url: string, now: number): 
 /** Bounded scalar cache, never retains an in-flight promise or response body. */
 export class JuejinPublicationCache {
     private readonly values = new Map<string, { publishedAt: number; expires: number }>();
+    private readonly attempts = new Map<string, number>();
     get(url: string, now: number) {
         const value = this.values.get(url);
         if (!value) return undefined;
@@ -98,8 +101,28 @@ export class JuejinPublicationCache {
     }
     set(url: string, publishedAt: number, now: number) {
         this.values.delete(url);
-        this.values.set(url, { publishedAt, expires: now + 86400000 });
-        while (this.values.size > 512) this.values.delete(this.values.keys().next().value!);
+        this.values.set(url, { publishedAt, expires: now + CACHE_TTL_MS });
+        while (this.values.size > CACHE_LIMIT) this.values.delete(this.values.keys().next().value!);
+    }
+
+    /** Prefer unattempted pages, then the oldest actual attempt; ties preserve rank order. */
+    prioritizeMissing(items: Article[], now: number): Article[] {
+        const order = new Map<string, number>();
+        for (const [url, attemptedAt] of this.attempts) {
+            if (attemptedAt > now || now - attemptedAt >= CACHE_TTL_MS) {
+                this.attempts.delete(url);
+            } else {
+                order.set(url, order.size);
+            }
+        }
+        return [...items].sort((a, b) => (order.get(a.url) ?? -1) - (order.get(b.url) ?? -1));
+    }
+
+    /** Record only dispatched requests, never queued candidates or publication evidence. */
+    recordAttempt(url: string, now: number) {
+        this.attempts.delete(url);
+        this.attempts.set(url, now);
+        while (this.attempts.size > CACHE_LIMIT) this.attempts.delete(this.attempts.keys().next().value!);
     }
 }
 
@@ -117,12 +140,14 @@ export async function enrichJuejinRank(
         const publishedAt = item.publishedAt ?? cache?.get(item.url, now);
         return publishedAt === undefined ? { ...item } : { ...item, publishedAt };
     });
-    const missing = result.filter((item) => item.publishedAt === undefined).slice(0, JUEJIN_DETAIL_LIMIT);
+    const undated = result.filter((item) => item.publishedAt === undefined);
+    const missing = (cache?.prioritizeMissing(undated, now) ?? undated).slice(0, JUEJIN_DETAIL_LIMIT);
     const deadline = clock() + JUEJIN_DETAIL_BUDGET_MS;
     let cursor = 0;
     const worker = async () => {
         while (!signal?.aborted && clock() < deadline && cursor < missing.length) {
             const item = missing[cursor++];
+            cache?.recordAttempt(item.url, now);
             try {
                 const timestamp = parseJuejinPublication(await getPage(item.url), item.url, now);
                 if (timestamp !== undefined) {
