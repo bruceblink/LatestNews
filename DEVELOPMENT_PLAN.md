@@ -1,6 +1,6 @@
 # LatestNews 主线开发计划
 
-更新于 2026-12-16。审查基线为 `c61a812`，最近已验收代码主线为 `c0b8145e7d275bd3ff5fb6ef03f473b22ff34a11`；C1–C4、C5-A、本地 C5-B 恢复验收及 C5-C 质量门禁工具已合并。2026-12-13 按用户最新指令，远端 Cloudflare D1 环境不再作为开发、验收合并或进入后续开发阶段的阻塞项，本地 D1 回归通过即可；远端未验收项保留为条件性运维验证。桌面端按用户最新指令以编译成功和既有自动化回归为当前门禁，实机安装、升级、卸载及逐平台安装包提取不阻塞开发或发布准备。正式发布基线为 v0.9.3 / `c0f965d1030b9418b1fc93c8d0e348839ae72ecb`，与开发主线分开记录。本文件第 1 节、第 2 节和 2.10 当前路线是执行依据；第 2.1–2.9 和第 3–10 节保留已完成工作的历史、验收方法和约束，旧顺序或状态与当前路线冲突时以后者为准。证据见[2026-12-12 主线代码审查](docs/reviews/2026-12-12-main-audit.md)、[2026-11-26 主线复审](docs/reviews/2026-11-26-main-audit.md)及[前次代码审查](docs/reviews/2026-11-25-main-audit.md)。
+更新于 2026-12-17。审查基线为 `c61a812`，最近已验收代码主线为 `2eba5c30a32afb372115a6169cbbc6ca63d9ddd2`；C1–C4、C5-A、本地 C5-B 恢复验收及 C5-C 质量门禁工具已合并。2026-12-13 按用户最新指令，远端 Cloudflare D1 环境不再作为开发、验收合并或进入后续开发阶段的阻塞项，本地 D1 回归通过即可；远端未验收项保留为条件性运维验证。桌面端按用户最新指令以编译成功和既有自动化回归为当前门禁，实机安装、升级、卸载及逐平台安装包提取不阻塞开发或发布准备。正式发布基线为 v0.9.3 / `c0f965d1030b9418b1fc93c8d0e348839ae72ecb`，与开发主线分开记录。本文件第 1 节、第 2 节和 2.10 当前路线是执行依据；第 2.1–2.9 和第 3–10 节保留已完成工作的历史、验收方法和约束，旧顺序或状态与当前路线冲突时以后者为准。证据见[2026-12-12 主线代码审查](docs/reviews/2026-12-12-main-audit.md)、[2026-11-26 主线复审](docs/reviews/2026-11-26-main-audit.md)及[前次代码审查](docs/reviews/2026-11-25-main-audit.md)。
 
 ## 1. 当前交付与审查
 
@@ -11,7 +11,7 @@ LatestNews 的主线是来源发现、关注、阅读、保存和回看。Web/PW
 | 范围 | 开发/验收状态 | 剩余条件 |
 | --- | --- | --- |
 | 发布 | [v0.9.3](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.3) 已正式发布；远端标签指向 `c0f965d1030b9418b1fc93c8d0e348839ae72ecb` | 原构建与发布恢复门禁通过，18 项资产和不可变状态核对通过；独立重新下载、实机安装升级及生产部署另验。见 [Release 验收记录](docs/release-recovery.md#v093-recovery-completed) |
-| 开发 | 已验收代码基线 `c0b8145e7d275bd3ff5fb6ef03f473b22ff34a11`，源码版本字段 0.9.3；Node 24.24.0、`@types/node` 24.19.5、pnpm 12.21.0，React 18.3.1 | C1–C4、C5-A、本地 C5-B、C5-C 质量工具及 C6 本地包装检查已合并；发布后 PR #68/#69/#70/#71/#72/#73/#74 已合并；PR #74 的主线 Electron desktop 与 Playwright E2E CI 均成功；保留未发布的 v0.9.2 Tag |
+| 开发 | 已验收代码基线 `2eba5c30a32afb372115a6169cbbc6ca63d9ddd2`，源码版本字段 0.9.3；Node 24.24.0、`@types/node` 24.19.5、pnpm 12.21.0，React 18.3.1 | C1–C4、C5-A、本地 C5-B、C5-C 质量工具及 C6 本地包装检查已合并；发布后 PR #68/#69/#70/#71/#72/#73/#74/#75 已合并；PR #75 的主线 Electron desktop 与 Playwright E2E CI 均成功；保留未发布的 v0.9.2 Tag |
 | 回归 | C4 主线 CI 成功；C5-A 128 文件、738 项测试；安全来源替换 128 文件、744 项测试、lint、Node/Web/Electron 类型检查和 Node/Pages 构建通过 | 本地 D1 功能回归与实际 Pages 恢复演练已通过；远端 D1 验收延期且不阻塞主线，七天来源质量、实机与正式发布仍分别记录 |
 | N3/N5 采集 | N3-E 输入安全、本地可信插件/来源/宿主、SourceEngine/FetchScheduler 已实现；A15 固定清单响应边界已加固；`dde480e` 完成时间筛选、来源 API 输入边界和条目字段限制第一轮修复；`90b8cd8` 完成 C1 Feed 与来源接口边界；`2c64793` 完成 C2 缓存读取、刷新和写入顺序；`3a50087` 完成 C3 Feed 与文章索引一致性 | 真实来源质量、目标宿主、D1 缓存读写和进程重启仍待验收 |
 | N4 数据与事件 | A01–A05 本地回归已通过；持久 journal、原子 FTS 恢复、人工事件审批/别名已实现；#33 100,010 键三轮 7.208→4.222 s | A10/A11、持续写入及旧库迁移按本地回归推进；远端 D1 为条件性运维验证，自动事件归属保持禁用 |
@@ -27,7 +27,7 @@ LatestNews 的主线是来源发现、关注、阅读、保存和回看。Web/PW
 
 ### 1.3 版本治理（2026-12-15）
 
-[正式 Release 规范](docs/release.md)为唯一发布操作依据；本计划只记录准入条件与事实状态。开发提交、版本准备提交、正式 Tag、不可变 GitHub Release、镜像签名和生产验收分别记录。正式版本为 v0.9.3 / `c0f965d1030b9418b1fc93c8d0e348839ae72ecb`；发布恢复成功，保留未发布的 v0.9.2 Tag。PR #68/#69/#70/#71/#72/#73/#74 在发布后合并，不追记为 v0.9.3 已发布内容。不得重发 v0.9.3 或移动历史 Tag。未来准备 PR 同步 README、CHANGELOG、开发计划和部署手册以及版本字段；合并后仅在目标 SHA 的 main push CI 全部成功时创建 Tag。记录 CI run ID、签名验证结果、镜像 digest、Release ID 与资产校验结果。目标环境未验证的内容保留限制。
+[正式 Release 规范](docs/release.md)为唯一发布操作依据；本计划只记录准入条件与事实状态。开发提交、版本准备提交、正式 Tag、不可变 GitHub Release、镜像签名和生产验收分别记录。正式版本为 v0.9.3 / `c0f965d1030b9418b1fc93c8d0e348839ae72ecb`；发布恢复成功，保留未发布的 v0.9.2 Tag。PR #68/#69/#70/#71/#72/#73/#74/#75 在发布后合并，不追记为 v0.9.3 已发布内容。不得重发 v0.9.3 或移动历史 Tag。未来准备 PR 同步 README、CHANGELOG、开发计划和部署手册以及版本字段；合并后仅在目标 SHA 的 main push CI 全部成功时创建 Tag。记录 CI run ID、签名验证结果、镜像 digest、Release ID 与资产校验结果。目标环境未验证的内容保留限制。
 
 发布证据见 [v0.9.3 恢复验收](docs/release-recovery.md#v093-recovery-completed)。当前继续 C5/C6 独立本地切片，保留七天实际来源观测、双人盲审和实机未验收状态，不启用自动事件归属或 RRF。
 
@@ -313,6 +313,8 @@ N5：只有真实独立升级需求或维护者、插件协议和宿主稳定性
 2026-12-16：PR #73 合并至 `179c268ef29dfceee30013215a09cd2032fd8cca` 后，[Electron desktop](https://github.com/bruceblink/LatestNews/actions/runs/49755661955) 与 [Playwright E2E](https://github.com/bruceblink/LatestNews/actions/runs/49755662052) 的 main push CI 均成功。C5-C 客户端相对时间切片复用共享严格解析契约，拒绝未来或非法时间，刷新时直接从当前输入派生标签；每个 Jotai Store 共享分钟定时器和可见性监听器，明确未知时间，不改写历史数据。9 项先失败单元回归及 Chromium 先失败回归已复现，首轮 2 个专项文件/56 项、全量 137 文件/877 项、ESLint、三端类型检查及 5 个来源详情 Chromium E2E 通过；PR #74 首轮 Web CI 旧监听器数量断言失败，改为不随条目数量增长并增加独立订阅/清理验证后，3 个专项文件/57 项、全量 138 文件/878 项及 8 项 Chromium E2E 通过。详见[客户端相对时间验收](docs/performance/c5-relative-time-20261216.md)。不变更来源质量、生产、D1、发布或实机验收条件。
 
 2026-12-16：PR #74 合并至 `c0b8145e7d275bd3ff5fb6ef03f473b22ff34a11` 后，[Electron desktop](https://github.com/bruceblink/LatestNews/actions/runs/49761870216) 与 [Playwright E2E](https://github.com/bruceblink/LatestNews/actions/runs/49761870227) 的 main push CI 均成功。C5-C 阅读洞察热点发布时间切片校验已归一化 UTC 毫秒，统一相对时间格式化核心，不二次猜测时间单位；复用共享时钟，避免未来时间冒充“刚刚”与越界日期触发路由异常。正常条目及可读取的旧缓存保留；异常时间仅降级显示、不回填。3 项 Chromium 先失败，修复后 20 项阅读洞察 E2E、3 个专项文件/76 项、全量 138 文件/897 项、两时区各 75 项、既有阅读历史/来源详情 8 项 E2E、ESLint 及三端类型检查通过。详见[阅读洞察热点发布时间验收](docs/performance/c5-insights-time-20261216.md)。不改变排名、缓存、来源、D1、发布及实机条件。
+
+2026-12-17：PR #75 合并至 `2eba5c30a32afb372115a6169cbbc6ca63d9ddd2` 后，[Electron desktop](https://github.com/bruceblink/LatestNews/actions/runs/49764428308) 与 [Playwright E2E](https://github.com/bruceblink/LatestNews/actions/runs/49764434299) 的 main push CI 均成功。C5-C 后续独立切片校验阅读洞察的快照更新时间、完整有序连续等宽时间分桶与数量、关键词总数及去重来源边界；异常面板或单个关键词独立降级，有效刷新恢复。不变更聚合器、排名、缓存、生产来源与正式 Release。4 项 Chromium 先失败回归，修复后 24 项阅读洞察 E2E、全量 139 文件/926 项、UTC 与 Asia/Hong_Kong 两时区各 79 项、ESLint 及三端类型检查通过。详见[阅读洞察时间序列与快照时间验收](docs/performance/c5-insights-trend-20261217.md)。PR CI 与合并后 main push CI 独立验收，保留七天真实来源观察和实机边界。
 
 #### C6：独立质量和桌面编译验收（P1）
 
