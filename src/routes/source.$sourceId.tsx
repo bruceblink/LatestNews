@@ -616,7 +616,7 @@ function ReadBadge() {
 
 function RelativeTimeLabel({ time }: { time: number | string }) {
     const relativeTime = useRelativeTime(time);
-    return <>{relativeTime ?? "刚刚"}</>;
+    return <>{relativeTime ?? "时间未知"}</>;
 }
 
 function PanelEmpty({ label }: { label: string }) {

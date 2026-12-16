@@ -90,13 +90,48 @@ test("restores the source detail without an items request and persists manual re
     expect(itemCalls).toBe(2);
 });
 
+test("refreshes relative publication labels without inventing missing times", async ({ page }) => {
+    const now = Date.now();
+    await page.clock.install({ time: new Date(now) });
+    const validTime = now - 5 * 60_000;
+    const futureItem = {
+        id: "future-publication",
+        title: "Future publication",
+        url: "https://example.test/source/future",
+        pubDate: now + 86_400_000,
+    };
+    await installSourceMocks(page, {
+        onItems: (url) => ({
+            items: [
+                {
+                    ...fixtureItem,
+                    pubDate: url.searchParams.get("clearCache") === "true" ? "not a date" : validTime,
+                },
+                futureItem,
+            ],
+        }),
+    });
+    await page.goto("/source/hackernews");
+    const article = page.locator("article").filter({ hasText: fixtureItem.title });
+    const future = page.locator("article").filter({ hasText: futureItem.title });
+    await expect(article.getByText("5分钟前", { exact: true })).toBeVisible();
+    await expect(future.getByText("时间未知", { exact: true })).toBeVisible();
+    await page.clock.fastForward(60_000);
+    await expect(article.getByText("6分钟前", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "清缓存刷新", exact: true }).click();
+    await expect(article.getByText("时间未知", { exact: true })).toBeVisible();
+    await expect(article.getByText("6分钟前", { exact: true })).toHaveCount(0);
+});
+
 async function installSourceMocks(
     page: Page,
     options: {
         home?: string;
         onItems?: (
             url: URL
-        ) => { items: Array<{ id: string; title: string; url: string }> } | { status: number; message: string };
+        ) =>
+            | { items: Array<{ id: string; title: string; url: string; pubDate?: string | number }> }
+            | { status: number; message: string };
         onMetadata?: () => { data: typeof sourceMetadata } | { status: number; message: string };
     } = {}
 ) {
