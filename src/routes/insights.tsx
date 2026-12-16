@@ -8,8 +8,6 @@ import type {
     TopicEvent,
     HotNewsItem,
     KeywordTrend,
-    CategoryShare,
-    SourceActivity,
     InsightTimeBucket,
     InsightTrendWindow,
 } from "@shared/news-insights";
@@ -33,6 +31,7 @@ import { NEWS_INSIGHTS_TIME_ZONE } from "@shared/news-insights";
 import { useSourceHealthSummary } from "~/hooks/useSourceHealth";
 import { useReloadCachedQuery } from "~/hooks/useReloadCachedQuery";
 import { useRelativePublicationTime } from "~/hooks/useRelativeTime";
+import { validateCategoryShares, validateSourceActivity } from "@shared/insight-aggregate";
 import { validateKeywordTrend, validateInsightTimeBuckets } from "@shared/insight-time-series";
 type InsightScope = UnifiedFeedScope;
 type SourceFilter = SourceID | "all";
@@ -449,8 +448,16 @@ function InsightsPage() {
                                             </summary>
                                             <div className="insights-supplemental-grid">
                                                 <KeywordTrendMatrix items={insights?.keywordTrends ?? []} />
-                                                <CategorySharePanel items={insights?.categoryShares ?? []} />
-                                                <SourceActivityPanel items={insights?.sourceActivity ?? []} />
+                                                <CategorySharePanel
+                                                    items={insights ? insights.categoryShares : []}
+                                                    itemCount={insights ? insights.itemCount : 0}
+                                                    sourceCount={insights ? insights.sourceCount : 0}
+                                                />
+                                                <SourceActivityPanel
+                                                    items={insights ? insights.sourceActivity : []}
+                                                    itemCount={insights ? insights.itemCount : 0}
+                                                    sourceCount={insights ? insights.sourceCount : 0}
+                                                />
                                             </div>
                                         </details>
                                     </div>
@@ -971,8 +978,13 @@ function Sparkline({ values, maxCount, label }: { values: number[]; maxCount: nu
     );
 }
 
+type AggregatePanelProps = { items: unknown; itemCount: unknown; sourceCount: unknown };
+
 /** Presents category composition with labels that remain readable without color. */
-function CategorySharePanel({ items }: { items: CategoryShare[] }) {
+function CategorySharePanel({ items, itemCount, sourceCount }: AggregatePanelProps) {
+    const summary = validateCategoryShares(items, itemCount, sourceCount);
+    const validItems = summary?.items ?? [];
+    const totalCount = summary?.totalCount ?? 0;
     const colors = [
         "var(--chart-blue)",
         "var(--text-primary)",
@@ -980,14 +992,15 @@ function CategorySharePanel({ items }: { items: CategoryShare[] }) {
         "var(--text-muted)",
         "var(--border-strong)",
         "var(--border)",
+        "color-mix(in srgb, var(--chart-blue) 45%, var(--text-primary))",
+        "color-mix(in srgb, var(--chart-blue) 35%, var(--border))",
     ];
     let offset = 0;
-    const gradient = items
-        .slice(0, 6)
+    const gradient = validItems
         .map((item, index) => {
-            const start = offset * 100;
-            offset += item.ratio;
-            return `${colors[index % colors.length]} ${start}% ${offset * 100}%`;
+            const start = (offset / totalCount) * 100;
+            offset += item.itemCount;
+            return `${colors[index % colors.length]} ${start}% ${(offset / totalCount) * 100}%`;
         })
         .join(", ");
 
@@ -996,26 +1009,25 @@ function CategorySharePanel({ items }: { items: CategoryShare[] }) {
             <div className="insights-panel-header">
                 <h2>内容分类占比</h2>
             </div>
-            {items.length ? (
+            {!summary ? (
+                <PanelEmpty label="分类统计异常，暂不可用" />
+            ) : validItems.length ? (
                 <div className="insights-category-content">
                     <div
                         className="insights-donut"
                         role="img"
-                        aria-label={`内容分类占比：${items
-                            .slice(0, 6)
+                        aria-label={`内容分类占比：${validItems
                             .map((item) => `${item.categoryName} ${Math.round(item.ratio * 100)}%`)
                             .join("，")}`}
                         style={{ background: `conic-gradient(${gradient})` }}
                     >
                         <div>
-                            <strong>
-                                {items.reduce((sum, item) => sum + item.itemCount, 0).toLocaleString("zh-CN")}
-                            </strong>
+                            <strong>{totalCount.toLocaleString("zh-CN")}</strong>
                             <span>条内容</span>
                         </div>
                     </div>
                     <div className="insights-category-legend">
-                        {items.slice(0, 6).map((item, index) => (
+                        {validItems.map((item, index) => (
                             <Link
                                 key={item.categoryId}
                                 to="/feed"
@@ -1036,16 +1048,19 @@ function CategorySharePanel({ items }: { items: CategoryShare[] }) {
     );
 }
 
-function SourceActivityPanel({ items }: { items: SourceActivity[] }) {
-    const visibleItems = items.slice(0, 8);
-    const maxCount = Math.max(...visibleItems.map((item) => item.itemCount), 1);
+function SourceActivityPanel({ items, itemCount, sourceCount }: AggregatePanelProps) {
+    const summary = validateSourceActivity(items, itemCount, sourceCount);
+    const visibleItems = summary?.items.slice(0, 8) ?? [];
+    const maxCount = summary?.maxCount ?? 1;
     return (
         <article className="insights-panel insights-source-panel">
             <div className="insights-panel-header">
                 <h2>来源活跃度</h2>
                 <span className="insights-panel-subtitle">按内容数量</span>
             </div>
-            {visibleItems.length ? (
+            {!summary ? (
+                <PanelEmpty label="来源统计异常，暂不可用" />
+            ) : visibleItems.length ? (
                 <div className="insights-source-bars">
                     {visibleItems.map((item) => (
                         <Link
@@ -1057,7 +1072,7 @@ function SourceActivityPanel({ items }: { items: SourceActivity[] }) {
                         >
                             <span>{getSourceName(item.sourceId, item.sourceName)}</span>
                             <span className="insights-source-bar-track" aria-hidden="true">
-                                <i style={{ width: `${Math.max(4, (item.itemCount / maxCount) * 100)}%` }} />
+                                <i style={{ width: `${(item.itemCount / maxCount) * 100}%` }} />
                             </span>
                             <strong>{item.itemCount}</strong>
                         </Link>
