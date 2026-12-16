@@ -2,9 +2,9 @@ import { atom, useAtomValue } from "jotai";
 import { relativeTime } from "@shared/utils.ts";
 
 // One clock and visibility listener per store, shared by all mounted labels.
-const timerAtom = atom(0);
+export const relativeTimeClockAtom = atom(0);
 
-timerAtom.onMount = (set) => {
+relativeTimeClockAtom.onMount = (set) => {
     const tick = () => {
         if (typeof document === "undefined" || document.visibilityState === "visible") {
             set(Date.now());
@@ -26,6 +26,6 @@ timerAtom.onMount = (set) => {
 export function useRelativeTime(timestamp: string | number) {
     // Subscribe to minute ticks, but derive from the current prop on every render.
     // Invalid replacements must not retain an earlier article's label.
-    useAtomValue(timerAtom);
+    useAtomValue(relativeTimeClockAtom);
     return relativeTime(timestamp);
 }

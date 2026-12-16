@@ -90,7 +90,7 @@ test("rejects unsafe remote refreshes, preserves valid items, and blocks legacy 
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("reading-history") ?? "[]").length)).toBe(1);
 });
 
-test("releases document visibility listeners when leaving reading history", async ({ page }) => {
+test("shares document visibility listeners across reading history navigation", async ({ page }) => {
     await installReadingFlowMocks(page);
     await page.addInitScript(() => {
         localStorage.setItem(
@@ -123,13 +123,14 @@ test("releases document visibility listeners when leaving reading history", asyn
     };
     const nav = page.getByRole("navigation", { name: "主要页面" });
     try {
-        // Wait for the initial route's effects to settle. No forced GC:
-        // the document itself must no longer retain unmounted handlers.
+        // The persistent header already subscribes to the shared relative-time clock.
+        // Twelve mounted history rows must not create twelve additional listeners.
+        // No forced GC: route navigation must not retain unmounted handlers.
         const initial = await count();
         for (let round = 0; round < 4; round++) {
             await nav.getByRole("link", { name: "阅读历史", exact: true }).click();
             await expect(page.getByText("Lifecycle fixture 11", { exact: true })).toBeVisible();
-            await expect.poll(count).toBeGreaterThanOrEqual(initial + 12);
+            await expect.poll(count).toBe(initial);
             await nav.getByRole("link", { name: "新闻档案", exact: true }).click();
             await expect(page.getByRole("heading", { name: "新闻档案", level: 1 })).toBeVisible();
             await expect.poll(count, { timeout: 3000 }).toBe(initial);
