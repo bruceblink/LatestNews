@@ -69,6 +69,13 @@ describe("Juejin publication enrichment", () => {
         ).toBeUndefined();
     });
 
+    it("rejects matching Juejin page evidence with a nonexistent date or rollover clock", () => {
+        const url = "https://juejin.cn/post/1000";
+        expect(parseJuejinPublication(page(url, "2026-02-30T10:00:00Z"), url, now)).toBeUndefined();
+        expect(parseJuejinPublication(page(url, "2026-11-26T24:00:00+08:00"), url, now)).toBeUndefined();
+        expect(parseJuejinPublication(page(url, "2024-02-29T10:00:00Z"), url, now)).toBe(Date.UTC(2024, 1, 29, 10));
+    });
+
     it("accepts actual Juejin head JSON-LD and matching article wrapper, not unrelated article metadata", () => {
         const url = "https://juejin.cn/post/1000";
         const ld = JSON.stringify([
@@ -309,6 +316,9 @@ describe("security publisher feeds", () => {
             "<pubDate/>",
             "<pubDate>2026-11-26</pubDate>",
             "<pubDate>2026-02-30 12:00:00</pubDate>",
+            "<pubDate>2026-02-30T12:00:00+08:00</pubDate>",
+            "<pubDate>30 Feb 2026 12:00:00 GMT</pubDate>",
+            "<pubDate>2026-11-26T24:00:00Z</pubDate>",
             "<pubDate>2026-11-26 24:00:00</pubDate>",
             "<pubDate>2027-01-01 12:00:00</pubDate>",
             "<pubDate>not a date</pubDate>",

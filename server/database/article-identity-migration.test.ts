@@ -136,6 +136,7 @@ describe("N4-L1 article identity and atomic writes", () => {
                 article("bad", "bad", "unknown"),
                 { ...article("missing", "missing"), pubDate: undefined },
                 article("local", "local", "2026-11-25T12:00:00"),
+                article("invalid-calendar", "invalid-calendar", "2026-11-31T12:00:00Z"),
             ];
             await index.upsertSourceItems("weibo", items);
             for (const result of [
@@ -145,9 +146,12 @@ describe("N4-L1 article identity and atomic writes", () => {
                 expect(result.items.map((x) => x.item.id).sort()).toEqual(["iso", "ms", "offset", "sec"]);
                 expect(result.items.every((x) => typeof x.publishedAt === "number")).toBe(true);
             }
-            expect((await index.searchLike({ query: "Identity audit" })).items).toHaveLength(8);
+            expect((await index.searchLike({ query: "Identity audit" })).items).toHaveLength(9);
             expect(
                 await db.prepare("SELECT published_at FROM articles WHERE canonical_url=?").get(items[5].url)
+            ).toEqual({ published_at: null });
+            expect(
+                await db.prepare("SELECT published_at FROM articles WHERE canonical_url=?").get(items[8].url)
             ).toEqual({ published_at: null });
             expect(articleTimestamp("2026-11-25T12:00:00")).toBeNull();
         });

@@ -7,7 +7,7 @@ const manifest = {
     manifestVersion: 1,
     id: "org.latestnews.juejin",
     name: "稀土掘金",
-    version: "0.1.1",
+    version: "0.1.2",
     apiVersion: "^1.0.0",
     runtime: "trusted-js",
     entry: "plugin.mjs",

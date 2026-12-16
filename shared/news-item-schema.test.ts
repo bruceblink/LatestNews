@@ -63,6 +63,15 @@ describe("news item normalization", () => {
         });
     });
 
+    it("keeps raw invalid publication strings without treating them as verified dates", () => {
+        const result = normalizeNewsItemsWithQuality([
+            { title: "Invalid calendar date", url: "https://example.com/bad", pubDate: "2026-02-30T10:00:00Z" },
+        ]);
+        expect(result.items[0].pubDate).toBe("2026-02-30T10:00:00Z");
+        expect(result.quality.publishedItemCount).toBe(0);
+        expect(result.quality.newestPublishedAt).toBeUndefined();
+    });
+
     it("does not read raw items beyond the normalization budget", () => {
         const raw = Array.from({ length: 1001 }, (_, i) => ({
             id: i,

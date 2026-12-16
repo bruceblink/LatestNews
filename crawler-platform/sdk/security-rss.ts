@@ -73,8 +73,5 @@ function securityPublicationTimestamp(value?: string): number | null {
         return /^\d{4}-\d{2}-\d{2}$/.test(input) ? null : articleTimestamp(input);
     }
     const clock = local[1] + "T" + local[2] + ":" + (local[3] ?? "00") + "." + (local[4] ?? "").padEnd(3, "0");
-    const asUtc = Date.parse(clock + "Z");
-    // Date.parse can silently normalize nonexistent calendar days.
-    if (!Number.isFinite(asUtc) || new Date(asUtc).toISOString() !== clock + "Z") return null;
     return articleTimestamp(clock + "+08:00");
 }
