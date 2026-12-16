@@ -9,17 +9,17 @@
     {
       "id": "org.latestnews.anquanke",
       "name": "安全客",
-      "versions": [{ "version": "0.1.0", "sourcePath": "plugins/anquanke" }]
+      "versions": [{ "version": "0.1.1", "sourcePath": "plugins/anquanke" }]
     },
     {
       "id": "org.latestnews.4hou",
       "name": "嘶吼",
-      "versions": [{ "version": "0.1.0", "sourcePath": "plugins/4hou" }]
+      "versions": [{ "version": "0.1.1", "sourcePath": "plugins/4hou" }]
     },
     {
       "id": "org.latestnews.juejin",
       "name": "稀土掘金",
-      "versions": [{ "version": "0.1.1", "sourcePath": "plugins/juejin" }]
+      "versions": [{ "version": "0.1.2", "sourcePath": "plugins/juejin" }]
     },
     {
       "id": "org.latestnews.hackernews",

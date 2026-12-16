@@ -11,7 +11,7 @@ export function createSecurityRssPlugin(id: SecurityRssSourceId) {
         manifestVersion: 1,
         id: "org.latestnews." + id,
         name: source.name,
-        version: "0.1.0",
+        version: "0.1.1",
         apiVersion: "^1.0.0",
         runtime: "trusted-js",
         entry: "plugin.mjs",

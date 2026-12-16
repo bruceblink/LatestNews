@@ -89,6 +89,31 @@ describe("source quality sampling", () => {
         expect(result.freshnessMs).toBe(60000);
     });
 
+    it("does not count normalized nonexistent publication dates as freshness evidence", async () => {
+        const now = Date.parse("2026-12-16T00:00:00Z");
+        const result = await sampleSourceQuality(source, {
+            origin: "http://127.0.0.1:3000",
+            now: () => now,
+            fetchImpl: async () =>
+                new Response(
+                    JSON.stringify(
+                        payload([
+                            { pubDate: "2026-02-30T12:00:00Z" },
+                            { pubDate: "2026-11-26T24:00:00Z" },
+                            { pubDate: "31 Apr 2026 12:00:00 GMT" },
+                            { pubDate: "2024-02-29T00:30:00+08:00" },
+                        ])
+                    )
+                ),
+        });
+        expect(result).toMatchObject({
+            status: "success",
+            itemCount: 4,
+            publishedItemCount: 1,
+            newestPublishedAt: Date.UTC(2024, 1, 28, 16, 30),
+        });
+    });
+
     it("does not claim freshness when every publication time is missing or unusable", async () => {
         const now = Date.parse("2026-11-29T00:00:00Z");
         const result = await sampleSourceQuality(source, {

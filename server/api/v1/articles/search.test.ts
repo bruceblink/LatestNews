@@ -94,6 +94,15 @@ describe("article search API", () => {
         expect((await app.request("/v1/articles/search?q=Timestamp&since=2026-11-25T12:00:00")).status).toBe(400);
     });
 
+    it("rejects impossible since dates instead of silently changing the requested day", async () => {
+        for (const since of ["2026-02-30", "2026-02-30T12:00:00Z", "2026-11-26T24:00:00Z"]) {
+            expect(
+                (await app.request("/v1/articles/search?q=Timestamp&since=" + encodeURIComponent(since))).status
+            ).toBe(400);
+        }
+        expect((await app.request("/v1/articles/search?q=Timestamp&since=2024-02-29")).status).toBe(200);
+    });
+
     it("rejects a query exceeding 256 UTF-16 code units", async () => {
         expect((await app.request("/v1/articles/search?q=" + "x".repeat(257))).status).toBe(400);
     });
