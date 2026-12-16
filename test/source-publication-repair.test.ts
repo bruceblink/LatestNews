@@ -117,6 +117,91 @@ describe("Juejin publication enrichment", () => {
         expect(details).toBe(16);
     });
 
+    it("rotates past repeatedly failing top-ranked details without increasing the per-round request budget", async () => {
+        const cache = new JuejinPublicationCache();
+        const calls: string[] = [];
+        const items = parseJuejinRank(rank(), now);
+        const getPage = async (url: string) => {
+            calls.push(url);
+            if (Number(url.split("/").at(-1)) < 1008) throw new Error("HTTP 403");
+            return page(url);
+        };
+        const coverage: number[] = [];
+        for (let round = 0; round < 4; round++) {
+            const before = calls.length;
+            const result = await enrichJuejinRank(items, getPage, { now: now + round * 600000, cache });
+            expect(calls.length - before).toBeLessThanOrEqual(8);
+            expect(result.map((item) => item.url)).toEqual(items.map((item) => item.url));
+            expect(result.slice(0, 8).every((item) => item.publishedAt === undefined)).toBe(true);
+            coverage.push(result.filter((item) => item.publishedAt === published).length);
+        }
+        expect(coverage).toEqual([0, 8, 16, 22]);
+        expect(new Set(calls).size).toBe(30);
+    });
+
+    it("prioritizes articles not actually requested when the previous work budget expires early", async () => {
+        const cache = new JuejinPublicationCache();
+        const items = parseJuejinRank(rank(), now);
+        let clock = 0;
+        const first = vi.fn(async () => {
+            clock = 1900;
+            throw new Error("unavailable");
+        });
+        await enrichJuejinRank(items, first, { now, cache, clock: () => clock });
+        expect(first).toHaveBeenCalledTimes(1);
+        const second = vi.fn(async (url: string) => page(url));
+        await enrichJuejinRank(items, second, { now, cache, clock: () => 0 });
+        expect(second.mock.calls.map(([url]) => url)).toEqual(items.slice(1, 9).map((item) => item.url));
+    });
+
+    it("retries failed articles in oldest-attempt order even for equal sampling times", async () => {
+        const cache = new JuejinPublicationCache();
+        const items = parseJuejinRank(rank(10), now);
+        const calls: string[] = [];
+        const getPage = async (url: string) => {
+            calls.push(url);
+            throw new Error("unavailable");
+        };
+        await enrichJuejinRank(items, getPage, { now, cache });
+        await enrichJuejinRank(items, getPage, { now, cache });
+        expect(calls.slice(8)).toEqual([...items.slice(8), ...items.slice(0, 6)].map((item) => item.url));
+        calls.length = 0;
+        await enrichJuejinRank(items, getPage, { now, cache });
+        expect(calls.slice(0, 2)).toEqual(items.slice(6, 8).map((item) => item.url));
+    });
+
+    it("expires attempted-page history and restores rank order in a new or time-reset cache", async () => {
+        const items = parseJuejinRank(rank(10), now);
+        const cache = new JuejinPublicationCache();
+        const getPage = vi.fn<(url: string) => Promise<string>>().mockRejectedValue(new Error("unavailable"));
+        await enrichJuejinRank(items, getPage, { now, cache });
+        getPage.mockClear();
+        await enrichJuejinRank(items, getPage, { now: now + 86400000, cache });
+        expect(getPage.mock.calls.map(([url]) => url)).toEqual(items.slice(0, 8).map((item) => item.url));
+        getPage.mockClear();
+        await enrichJuejinRank(items, getPage, { now: now - 1, cache });
+        expect(getPage.mock.calls.map(([url]) => url)).toEqual(items.slice(0, 8).map((item) => item.url));
+    });
+
+    it("bounds attempt history independently of verified timestamp cache", () => {
+        const cache = new JuejinPublicationCache();
+        const items = parseJuejinRank(rank(2), now);
+        cache.set(items[0].url, published, now);
+        cache.recordAttempt(items[0].url, now);
+        for (let i = 0; i < 512; i++) cache.recordAttempt("https://juejin.cn/post/" + (2000 + i), now);
+        cache.recordAttempt(items[1].url, now);
+        expect(cache.prioritizeMissing([items[1], items[0]], now)).toEqual(items);
+        expect(cache.get(items[0].url, now)).toBe(published);
+    });
+
+    it("preserves stateless rank ordering without a process-local cache", async () => {
+        const items = parseJuejinRank(rank(10), now);
+        const getPage = vi.fn(async (url: string) => page(url));
+        const result = await enrichJuejinRank(items, getPage, { now });
+        expect(getPage.mock.calls.map(([url]) => url)).toEqual(items.slice(0, 8).map((item) => item.url));
+        expect(result.map((item) => item.url)).toEqual(items.map((item) => item.url));
+    });
+
     it("preserves successful rank when details are inaccessible or malformed", async () => {
         const cache = new JuejinPublicationCache();
         const fetcher = vi.fn(async (url: string) => {
