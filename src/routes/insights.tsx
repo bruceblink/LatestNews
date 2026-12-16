@@ -24,6 +24,7 @@ import dataSources from "@shared/data-sources";
 import { useHistory } from "~/hooks/useHistory";
 import { NewsLink } from "~/components/reading/NewsLink";
 import { useReadingState } from "~/hooks/useReadingState";
+import { articleMilliseconds } from "@shared/article-time";
 import { useRef, useMemo, useState, useEffect } from "react";
 import { getNewsInsightsCacheKey } from "@shared/source-api";
 import { fetchNewsInsights } from "~/services/source.service";
@@ -32,6 +33,7 @@ import { NEWS_INSIGHTS_TIME_ZONE } from "@shared/news-insights";
 import { useSourceHealthSummary } from "~/hooks/useSourceHealth";
 import { useReloadCachedQuery } from "~/hooks/useReloadCachedQuery";
 import { useRelativePublicationTime } from "~/hooks/useRelativeTime";
+import { validateKeywordTrend, validateInsightTimeBuckets } from "@shared/insight-time-series";
 type InsightScope = UnifiedFeedScope;
 type SourceFilter = SourceID | "all";
 type InsightFilters = {
@@ -169,6 +171,8 @@ function InsightsPage() {
         (isPlaceholderData || usePreviousResult);
     const insights = displayedData?.data;
     const generatedAt = insights?.generatedAt ?? displayedData?.meta?.generatedAt;
+    const snapshotTime = formatUpdatedAt(generatedAt);
+    const snapshotTimeLabel = snapshotTime ? `更新于 ${snapshotTime}` : displayedData ? "更新时间未知" : "等待首次数据";
     const healthUpdatedAt = healthSummary?.updatedAt;
     const statusLabel = isFetching
         ? insights
@@ -238,7 +242,7 @@ function InsightsPage() {
                         aria-live="polite"
                     >
                         <span aria-hidden="true" />
-                        <span>{generatedAt ? `更新于 ${formatUpdatedAt(generatedAt)}` : "等待首次数据"}</span>
+                        <span>{snapshotTimeLabel}</span>
                         <span className="insights-status-divider" aria-hidden="true">
                             ·
                         </span>
@@ -257,7 +261,7 @@ function InsightsPage() {
                         aria-live="polite"
                     >
                         <span aria-hidden="true" />
-                        <span>{generatedAt ? `更新于 ${formatUpdatedAt(generatedAt)}` : "等待首次数据"}</span>
+                        <span>{snapshotTimeLabel}</span>
                         <span>{statusLabel}</span>
                     </div>
                 )}
@@ -408,7 +412,7 @@ function InsightsPage() {
                             >
                                 <UpdateFrequencyPanel
                                     key={displayedFilters.trendWindow}
-                                    buckets={insights?.updateFrequency ?? []}
+                                    buckets={insights ? insights.updateFrequency : []}
                                     trendWindow={displayedFilters.trendWindow}
                                     selectedTrendWindow={trendWindow}
                                     loading={isFetching && !insights}
@@ -492,16 +496,18 @@ function UpdateFrequencyPanel({
     loading,
     onTrendWindowChange,
 }: {
-    buckets: InsightTimeBucket[];
+    buckets: unknown;
     trendWindow: InsightTrendWindow;
     selectedTrendWindow: InsightTrendWindow;
     loading: boolean;
     onTrendWindowChange: (value: InsightTrendWindow) => void;
 }) {
     const [selectedStartAt, setSelectedStartAt] = useState<number | null>(null);
-    const maxCount = Math.max(...buckets.map((bucket) => bucket.itemCount), 1);
-    const totalCount = buckets.reduce((sum, bucket) => sum + bucket.itemCount, 0);
-    const selectedBucket = buckets.find((bucket) => bucket.startAt === selectedStartAt);
+    const series = validateInsightTimeBuckets(buckets);
+    const validBuckets = series?.buckets ?? [];
+    const maxCount = Math.max(series?.maxCount ?? 0, 1);
+    const totalCount = series?.totalCount ?? 0;
+    const selectedBucket = validBuckets.find((bucket) => bucket.startAt === selectedStartAt);
     const chartDescriptionId = `insights-chart-description-${trendWindow}`;
 
     return (
@@ -528,7 +534,7 @@ function UpdateFrequencyPanel({
                 </div>
             </div>
             <div className="insights-chart-metric">
-                <strong>{loading ? "—" : totalCount.toLocaleString("zh-CN")}</strong>
+                <strong>{loading || !series ? "—" : totalCount.toLocaleString("zh-CN")}</strong>
                 <span>条具有发布时间或来源更新时间</span>
             </div>
             {trendWindow !== selectedTrendWindow && (
@@ -538,6 +544,8 @@ function UpdateFrequencyPanel({
             )}
             {loading ? (
                 <PanelEmpty label="趋势加载中" />
+            ) : !series ? (
+                <PanelEmpty label="趋势数据异常，暂不可用" />
             ) : totalCount > 0 ? (
                 <>
                     <p id={chartDescriptionId} className="insights-sr-only">
@@ -549,9 +557,9 @@ function UpdateFrequencyPanel({
                         role="group"
                         aria-label="发布时间分布"
                         aria-describedby={chartDescriptionId}
-                        style={{ gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))` }}
+                        style={{ gridTemplateColumns: `repeat(${validBuckets.length}, minmax(0, 1fr))` }}
                     >
-                        {buckets.map((bucket, index) => {
+                        {validBuckets.map((bucket, index) => {
                             const label = formatTrendBucketLabel(bucket.startAt, trendWindow);
                             const selected = selectedStartAt === bucket.startAt;
                             const barHeight = (bucket.itemCount / maxCount) * 100;
@@ -562,8 +570,8 @@ function UpdateFrequencyPanel({
                                     className={clsx(
                                         "insights-bar-column",
                                         index === 0 ||
-                                            index === Math.floor((buckets.length - 1) / 2) ||
-                                            index === buckets.length - 1
+                                            index === Math.floor((validBuckets.length - 1) / 2) ||
+                                            index === validBuckets.length - 1
                                             ? "is-label-visible"
                                             : "is-label-compact",
                                         bucket.itemCount === 0 && "is-zero"
@@ -592,7 +600,7 @@ function UpdateFrequencyPanel({
                     <p className="insights-chart-detail" aria-live="polite">
                         {selectedBucket
                             ? `${formatTrendBucketLabel(selectedBucket.startAt, trendWindow)} · ${selectedBucket.itemCount} 条 · ${selectedBucket.sourceCount} 个来源`
-                            : `${getTrendRangeLabel(buckets, trendWindow)} · 按发布时间或来源更新时间统计`}
+                            : `${getTrendRangeLabel(validBuckets, trendWindow)} · 按发布时间或来源更新时间统计`}
                     </p>
                     <p className="insights-chart-caveat">分桶依据文章发布时间或来源更新时间；不表示内容增长率。</p>
                 </>
@@ -842,6 +850,7 @@ function SourceHealthPanel({
 }) {
     const sources = data?.sources ?? [];
     const visibleSources = sources.slice(0, 6);
+    const snapshotTime = formatUpdatedAt(updatedAt);
 
     return (
         <article className="insights-panel insights-health-panel">
@@ -852,7 +861,7 @@ function SourceHealthPanel({
                 </Link>
             </div>
             <div className="insights-health-meta">
-                <span>全局快照{updatedAt ? ` · ${formatUpdatedAt(updatedAt)}` : ""}</span>
+                <span>全局快照{snapshotTime ? ` · ${snapshotTime}` : data ? " · 更新时间未知" : ""}</span>
                 {isFetching && <span role="status">更新中</span>}
                 {isError && <span className="is-warning">显示最近一次可用状态</span>}
             </div>
@@ -920,18 +929,28 @@ function KeywordTrendMatrix({ items }: { items: KeywordTrend[] }) {
             </div>
             <div className="insights-keyword-grid">
                 {topItems.length ? (
-                    topItems.map((item) => (
-                        <div key={item.term} className="insights-keyword-cell">
-                            <strong>{item.term}</strong>
-                            <Sparkline
-                                values={item.buckets.map((bucket) => bucket.itemCount)}
-                                label={`${item.term}：${item.buckets.map((bucket) => bucket.itemCount).join("、")}`}
-                            />
-                            <span>
-                                {item.totalCount} 次 · {item.sourceCount} 个来源
-                            </span>
-                        </div>
-                    ))
+                    topItems.map((item) => {
+                        const series = validateKeywordTrend(item);
+                        return (
+                            <div key={item.term} className="insights-keyword-cell">
+                                <strong>{item.term}</strong>
+                                {series ? (
+                                    <>
+                                        <Sparkline
+                                            values={series.buckets.map((bucket) => bucket.itemCount)}
+                                            maxCount={series.maxCount}
+                                            label={`${item.term}：${series.buckets.map((bucket) => bucket.itemCount).join("、")}`}
+                                        />
+                                        <span>
+                                            {series.totalCount} 次 · {series.sourceCount} 个来源
+                                        </span>
+                                    </>
+                                ) : (
+                                    <span>趋势数据异常</span>
+                                )}
+                            </div>
+                        );
+                    })
                 ) : (
                     <PanelEmpty label="暂无关键词趋势" />
                 )}
@@ -940,8 +959,8 @@ function KeywordTrendMatrix({ items }: { items: KeywordTrend[] }) {
     );
 }
 
-function Sparkline({ values, label }: { values: number[]; label: string }) {
-    const max = Math.max(...values, 1);
+function Sparkline({ values, maxCount, label }: { values: number[]; maxCount: number; label: string }) {
+    const max = Math.max(maxCount, 1);
     const points = values
         .map((value, index) => `${(index / Math.max(values.length - 1, 1)) * 100},${34 - (value / max) * 28}`)
         .join(" ");
@@ -1128,12 +1147,14 @@ function getTrendRangeLabel(buckets: InsightTimeBucket[], trendWindow: InsightTr
     return `${start} – ${end}`;
 }
 
-function formatUpdatedAt(value: number) {
+function formatUpdatedAt(value: unknown) {
+    const timestamp = articleMilliseconds(value);
+    if (timestamp === null) return undefined;
     return new Intl.DateTimeFormat("zh-CN", {
         timeZone: NEWS_INSIGHTS_TIME_ZONE,
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
         minute: "2-digit",
-    }).format(new Date(value));
+    }).format(new Date(timestamp));
 }

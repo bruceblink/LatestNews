@@ -11,10 +11,19 @@ type InsightsResponseOptions = {
     sourceActivity?: Array<{ sourceId: string; sourceName: string; itemCount: number }>;
     headlines?: string[];
     publicationTimes?: unknown[];
+    generatedAt?: number;
+    updateFrequency?: Array<{ startAt: number; endAt: number; itemCount: number; sourceCount: number }>;
+    keywordTrends?: Array<{
+        term: string;
+        totalCount: number;
+        sourceCount: number;
+        buckets: NonNullable<InsightsResponseOptions["updateFrequency"]>;
+    }>;
 };
 
 type MockOptions = {
     holdFirstInsightsRequest?: boolean;
+    healthGeneratedAt?: number;
     respondToInsights?: (
         payload: InsightsPayload,
         requestIndex: number
@@ -182,6 +191,97 @@ test("restores an old insight cache containing a bad publication time without lo
     await expect(valid.locator("time")).toHaveAttribute("datetime", new Date(publishedAt).toISOString());
     await expect(page.locator(".insights-page-status").first()).toContainText("本地缓存");
     expect(mocks.insightsRequests).toHaveLength(1);
+});
+
+test("keeps headlines and chart visible when insight and health snapshot times are invalid", async ({ page }) => {
+    await installInsightsMocks(page, {
+        healthGeneratedAt: 8_640_000_000_000_001,
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({ generatedAt: 8_640_000_000_000_001 }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(page.locator(".insights-page-status").first()).toContainText("更新时间未知");
+    await expect(page.locator(".insights-health-meta")).toContainText("更新时间未知");
+    await expect(page.getByRole("group", { name: "发布时间分布", exact: true })).toBeVisible();
+});
+
+test("isolates an out-of-range trend bucket and recovers after a valid refresh", async ({ page }) => {
+    const now = Date.now();
+    const invalid = { startAt: 8_640_000_000_000_001, endAt: now, itemCount: 1, sourceCount: 1 };
+    const correct = { startAt: now - 3_600_000, endAt: now, itemCount: 2, sourceCount: 1 };
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: (_payload, index) => ({
+            body: createInsightsEnvelope({ updateFrequency: [index === 0 ? invalid : correct] }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(page.getByText("趋势数据异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(page.locator(".insights-chart-metric strong")).toHaveText("—");
+    await expect(page.getByRole("group", { name: "发布时间分布", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(page.getByRole("group", { name: "发布时间分布", exact: true })).toBeVisible();
+    await expect(page.locator(".insights-chart-metric strong")).toHaveText("2");
+    await expect(page.getByText("趋势数据异常，暂不可用", { exact: true })).toHaveCount(0);
+    expect(mocks.insightsRequests).toHaveLength(2);
+});
+
+test("does not display misleading counts from overlapping cached trend buckets", async ({ page }) => {
+    const mocks = await installInsightsMocks(page);
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect
+        .poll(() => page.evaluate(() => Boolean(localStorage.getItem("latestnews:news-reload-cache:v1"))))
+        .toBe(true);
+    const changed = await page.evaluate(() => {
+        const key = "latestnews:news-reload-cache:v1";
+        const snapshots = JSON.parse(localStorage.getItem(key) ?? "[]");
+        for (const snapshot of snapshots) {
+            const buckets = snapshot.data?.data?.updateFrequency;
+            if (!Array.isArray(buckets) || !buckets.length) continue;
+            buckets.push({ ...buckets[0] });
+            localStorage.setItem(key, JSON.stringify(snapshots));
+            return true;
+        }
+        return false;
+    });
+    expect(changed).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(page.locator(".insights-page-status").first()).toContainText("本地缓存");
+    await expect(page.getByText("趋势数据异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(page.locator(".insights-chart-metric strong")).toHaveText("—");
+    await expect(page.getByRole("group", { name: "发布时间分布", exact: true })).toHaveCount(0);
+    expect(mocks.insightsRequests).toHaveLength(1);
+});
+
+test("isolates an invalid keyword series while preserving valid series", async ({ page }) => {
+    const now = Date.now();
+    const bucket = { startAt: now - 3_600_000, endAt: now, itemCount: 2, sourceCount: 1 };
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                keywordTrends: [
+                    { term: "valid-keyword", totalCount: 2, sourceCount: 1, buckets: [bucket] },
+                    { term: "invalid-keyword", totalCount: 9, sourceCount: 1, buckets: [bucket] },
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await page.getByText("补充统计", { exact: true }).click();
+    const valid = page
+        .locator(".insights-keyword-cell")
+        .filter({ hasText: "valid-keyword" })
+        .filter({ hasNotText: "invalid-keyword" });
+    const invalid = page.locator(".insights-keyword-cell").filter({ hasText: "invalid-keyword" });
+    await expect(valid.getByRole("img")).toBeVisible();
+    await expect(valid).toContainText("2 次");
+    await expect(invalid.getByText("趋势数据异常", { exact: true })).toBeVisible();
+    await expect(invalid.getByRole("img")).toHaveCount(0);
+    await expect(invalid).not.toContainText("9 次");
 });
 
 test("does not report success while pending and reports partial results", async ({ page }) => {
@@ -636,7 +736,7 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
     const headlines = options.headlines ?? [firstHeadline];
     return {
         data: {
-            generatedAt: now,
+            generatedAt: options.generatedAt ?? now,
             sourceCount: 2,
             itemCount: options.itemCount ?? (headlines.length ? headlines.length : 0),
             hotRankings: headlines.map((title, index) => ({
@@ -669,11 +769,13 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
                 { sourceId: "hackernews", sourceName: "Hacker News", itemCount: 1 },
             ],
             categoryShares: [],
-            updateFrequency: [{ startAt: now - 3_600_000, endAt: now, itemCount: 1, sourceCount: 1 }],
-            keywordTrends: [],
+            updateFrequency: options.updateFrequency ?? [
+                { startAt: now - 3_600_000, endAt: now, itemCount: 1, sourceCount: 1 },
+            ],
+            keywordTrends: options.keywordTrends ?? [],
         },
         meta: {
-            generatedAt: now,
+            generatedAt: options.generatedAt ?? now,
             requestedSourceCount: 2,
             resolvedSourceCount: 2,
             partial: options.partial ?? false,
@@ -728,7 +830,7 @@ async function installInsightsMocks(page: Page, options: MockOptions = {}) {
             await route.fulfill({
                 json: {
                     meta: {
-                        generatedAt: Date.now(),
+                        generatedAt: options.healthGeneratedAt ?? Date.now(),
                         totalSourceCount: 0,
                         healthyCount: 0,
                         failingCount: 0,
