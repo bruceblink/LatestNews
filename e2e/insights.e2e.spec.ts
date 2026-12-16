@@ -17,6 +17,7 @@ type InsightsResponseOptions = {
         sourceCount: number;
         ratio: number;
     }>;
+    topicEvents?: Array<ReturnType<typeof createTopicFixture>>;
     headlines?: string[];
     publicationTimes?: unknown[];
     generatedAt?: number;
@@ -405,6 +406,168 @@ test("draws count-based category segments and source bars without rounding disto
     await expect(chart).toHaveAttribute("aria-label", /国内 33%.*科技 33%.*国际 33%/);
     const small = page.locator(".insights-source-panel").getByRole("link", { name: "知乎，1 篇" });
     await expect(small.locator("i")).toHaveAttribute("style", /width: 0\.1%/);
+});
+
+function createTopicFixture(id: string, eventId = "event-v1-stable", identityStatus: string | undefined = "candidate") {
+    return {
+        id,
+        eventId,
+        identityStatus,
+        title: `话题 ${id}`,
+        sources: ["hackernews", "weibo"],
+        sourceNames: ["Hacker News", "微博"],
+        itemCount: 2,
+        keywords: ["Rust"],
+        items: [
+            {
+                id: "shared-id",
+                sourceId: "hackernews",
+                sourceName: "Hacker News",
+                title: `${id} 报道一`,
+                url: `https://example.test/${id}/a`,
+            },
+            {
+                id: "shared-id",
+                sourceId: "weibo",
+                sourceName: "微博",
+                title: `${id} 报道二`,
+                url: `https://example.test/${id}/b`,
+            },
+        ],
+    };
+}
+
+test("isolates inconsistent topic counts and source coverage without hiding valid peers", async ({ page }) => {
+    const good = createTopicFixture("good");
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                itemCount: 6,
+                topicEvents: [
+                    { ...createTopicFixture("wrong-count"), itemCount: 9 },
+                    { ...createTopicFixture("wrong-sources"), sources: ["hackernews", "hackernews"] },
+                    good,
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    const panel = page.locator(".insights-topic-panel");
+    await expect(panel.getByText("话题数据异常，暂不可用", { exact: true })).toHaveCount(2);
+    await expect(panel.getByRole("button", { name: /话题 good/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.getByRole("link", { name: /good 报道一/ })).toBeVisible();
+    await expect(panel.getByText("9 篇", { exact: false })).toHaveCount(0);
+});
+
+test("validates duplicate display IDs beyond visible rows but permits shared registered event IDs", async ({
+    page,
+}) => {
+    const sharedEvent = "event-v1-stable";
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                itemCount: 12,
+                topicEvents: [
+                    createTopicFixture("duplicate", sharedEvent, "registered"),
+                    createTopicFixture("valid-a", sharedEvent, "registered"),
+                    createTopicFixture("valid-b", sharedEvent, "registered"),
+                    createTopicFixture("other-c"),
+                    createTopicFixture("other-d"),
+                    createTopicFixture("duplicate", sharedEvent, "registered"),
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    const panel = page.locator(".insights-topic-panel");
+    await expect(panel.getByText("话题数据异常，暂不可用", { exact: true })).toHaveCount(1);
+    await expect(panel.getByRole("button", { name: /话题 duplicate/ })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /话题 valid-a/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.getByRole("link", { name: "查看已注册事件历史" })).toHaveAttribute(
+        "href",
+        "/archive?event=event-v1-stable"
+    );
+    await panel.getByRole("button", { name: /话题 valid-b/ }).click();
+    await expect(panel.getByRole("button", { name: /话题 valid-b/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.getByRole("button", { name: /话题 valid-a/ })).toHaveAttribute("aria-expanded", "false");
+    await expect(panel.getByRole("link", { name: "查看已注册事件历史" })).toHaveAttribute(
+        "href",
+        "/archive?event=event-v1-stable"
+    );
+});
+
+test("does not offer archive navigation for contradictory or malformed event identity claims", async ({ page }) => {
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                itemCount: 8,
+                topicEvents: [
+                    createTopicFixture("candidate-id", "candidate-v2-abc", "registered"),
+                    createTopicFixture("bad-id", "bad/event", "registered"),
+                    createTopicFixture("bad-status", "event-v2-ok", "invented"),
+                    createTopicFixture("registered", "event-v1-stable", "registered"),
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    const panel = page.locator(".insights-topic-panel");
+    await expect(panel.getByText("归属信息异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "查看已注册事件历史" })).toHaveCount(0);
+    await expect(panel.getByRole("link", { name: /candidate-id 报道一/ })).toBeVisible();
+    for (const id of ["bad-id", "bad-status"]) {
+        await panel.getByRole("button", { name: `话题 ${id} 2 篇 · 2 个来源` }).click();
+        await expect(panel.getByText("归属信息异常，暂不可用", { exact: true })).toBeVisible();
+        await expect(panel.getByRole("link", { name: "查看已注册事件历史" })).toHaveCount(0);
+    }
+    await panel.getByRole("button", { name: /话题 registered/ }).click();
+    await expect(panel.getByRole("link", { name: "查看已注册事件历史" })).toHaveAttribute(
+        "href",
+        "/archive?event=event-v1-stable"
+    );
+});
+
+test("isolates inconsistent cached topic statistics and recovers after a valid refresh", async ({ page }) => {
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: (_payload, index) => ({
+            body: createInsightsEnvelope({
+                itemCount: 4,
+                topicEvents: [createTopicFixture(index === 0 ? "cached" : "refreshed"), createTopicFixture("peer")],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect
+        .poll(() => page.evaluate(() => Boolean(localStorage.getItem("latestnews:news-reload-cache:v1"))))
+        .toBe(true);
+    const changed = await page.evaluate(() => {
+        const key = "latestnews:news-reload-cache:v1";
+        const snapshots = JSON.parse(localStorage.getItem(key) ?? "[]");
+        for (const snapshot of snapshots) {
+            const topics = snapshot.data?.data?.topicEvents;
+            if (!Array.isArray(topics) || !topics.length) continue;
+            topics[0].itemCount += 1;
+            localStorage.setItem(key, JSON.stringify(snapshots));
+            return true;
+        }
+        return false;
+    });
+    expect(changed).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(page.locator(".insights-page-status").first()).toContainText("本地缓存");
+    const panel = page.locator(".insights-topic-panel");
+    await expect(panel.getByText("话题数据异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("button", { name: /话题 peer/ })).toHaveAttribute("aria-expanded", "true");
+    expect(mocks.insightsRequests).toHaveLength(1);
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(panel.getByRole("button", { name: /话题 refreshed/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.getByText("话题数据异常，暂不可用", { exact: true })).toHaveCount(0);
+    expect(mocks.insightsRequests).toHaveLength(2);
 });
 
 test("does not report success while pending and reports partial results", async ({ page }) => {
@@ -887,7 +1050,7 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
                     rankingReason: "Static test fixture.",
                 },
             })),
-            topicEvents: [],
+            topicEvents: options.topicEvents ?? [],
             wordCloud: [],
             sourceActivity:
                 options.sourceActivity ??
