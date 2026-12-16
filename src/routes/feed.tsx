@@ -631,7 +631,13 @@ function SignalPill({ icon, label, tone = "neutral" }: { icon: string; label: st
 function SnapshotSignalPill({ savedAt }: { savedAt: number }) {
     const relativeTime = useRelativeTime(savedAt);
 
-    return <SignalPill icon="i-ph:hard-drives-duotone" label={`${relativeTime ?? "刚刚"}的快照`} tone="warning" />;
+    return (
+        <SignalPill
+            icon="i-ph:hard-drives-duotone"
+            label={relativeTime ? `${relativeTime}的快照` : "快照保存时间未知"}
+            tone="warning"
+        />
+    );
 }
 
 function OfflineSnapshotNotice({
@@ -647,7 +653,7 @@ function OfflineSnapshotNotice({
 
     return (
         <div className="rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-300" role="status">
-            当前展示{relativeTime ?? "较早"}保存的 Feed 快照。
+            {relativeTime ? `当前展示${relativeTime}保存的 Feed 快照。` : "当前展示保存时间未知的 Feed 快照。"}
             {stale && "快照已过期，内容仅供回顾。"}
             {updateFailed && "更新失败，可点击刷新重试。"}
         </div>
@@ -665,7 +671,7 @@ function ReadBadge() {
 
 function RelativeTimeLabel({ time }: { time: number }) {
     const relativeTime = useRelativeTime(time);
-    return <span>{relativeTime ?? "刚刚"}</span>;
+    return <span>{relativeTime ?? "时间未知"}</span>;
 }
 
 function PanelEmpty({ label }: { label: string }) {

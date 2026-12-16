@@ -64,7 +64,7 @@ function HistoryItem({
                     <span className="rounded-full bg-zinc-100 dark:bg-zinc-700/40 border border-zinc-200/90 dark:border-zinc-700/40 px-2 py-0.5 text-zinc-700 dark:text-zinc-400">
                         {sourceName}
                     </span>
-                    <span>{relativeTime ?? "刚刚"}</span>
+                    <span>{relativeTime ?? "时间未知"}</span>
                 </div>
             </div>
             <button
@@ -557,7 +557,7 @@ function SavedReadingItem({
                     <span className="rounded-full bg-zinc-100 dark:bg-zinc-700/40 border border-zinc-200/90 dark:border-zinc-700/40 px-2 py-0.5 text-zinc-700 dark:text-zinc-400">
                         {sourceName}
                     </span>
-                    <span>{relativeTime ?? "刚刚"}</span>
+                    <span>{relativeTime ?? "时间未知"}</span>
                 </div>
             </div>
             <button

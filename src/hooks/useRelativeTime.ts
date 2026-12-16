@@ -1,46 +1,31 @@
 import { atom, useAtomValue } from "jotai";
-import { useState, useEffect } from "react";
 import { relativeTime } from "@shared/utils.ts";
 
-/**
- * changed every minute
- */
+// One clock and visibility listener per store, shared by all mounted labels.
 const timerAtom = atom(0);
 
 timerAtom.onMount = (set) => {
-    const timer = setInterval(() => {
-        set(Date.now());
-    }, 60 * 1000);
-    return () => clearInterval(timer);
+    const tick = () => {
+        if (typeof document === "undefined" || document.visibilityState === "visible") {
+            set(Date.now());
+        }
+    };
+    tick();
+    const timer = setInterval(tick, 60_000);
+    if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", tick);
+    }
+    return () => {
+        clearInterval(timer);
+        if (typeof document !== "undefined") {
+            document.removeEventListener("visibilitychange", tick);
+        }
+    };
 };
 
-function useVisibility() {
-    const [visible, setVisible] = useState(true);
-    useEffect(() => {
-        const handleVisibilityChange = () => {
-            setVisible(document.visibilityState === "visible");
-        };
-        document.addEventListener("visibilitychange", handleVisibilityChange);
-        return () => {
-            document.removeEventListener("visibilitychange", handleVisibilityChange);
-        };
-    }, []);
-    return visible;
-}
-
 export function useRelativeTime(timestamp: string | number) {
-    const [time, setTime] = useState<string>();
-    const timer = useAtomValue(timerAtom);
-    const visible = useVisibility();
-
-    useEffect(() => {
-        if (visible) {
-            const t = relativeTime(timestamp);
-            if (t) {
-                setTime(t);
-            }
-        }
-    }, [timestamp, timer, visible]);
-
-    return time;
+    // Subscribe to minute ticks, but derive from the current prop on every render.
+    // Invalid replacements must not retain an earlier article's label.
+    useAtomValue(timerAtom);
+    return relativeTime(timestamp);
 }

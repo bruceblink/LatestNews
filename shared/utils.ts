@@ -1,10 +1,11 @@
-export function relativeTime(timestamp: string | number) {
-    if (!timestamp) return undefined;
-    const date = new Date(timestamp);
-    if (Number.isNaN(date.getDay())) return undefined;
+import { articleTimestamp } from "./article-time";
 
-    const now = new Date();
-    const diffInSeconds = (now.getTime() - date.getTime()) / 1000;
+export function relativeTime(timestamp: string | number) {
+    const parsed = articleTimestamp(timestamp);
+    const now = Date.now();
+    if (parsed === null || parsed > now) return undefined;
+    const date = new Date(parsed);
+    const diffInSeconds = (now - parsed) / 1000;
     const diffInMinutes = diffInSeconds / 60;
     const diffInHours = diffInMinutes / 60;
 
