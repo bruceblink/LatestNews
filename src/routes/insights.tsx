@@ -25,6 +25,7 @@ import { useReadingState } from "~/hooks/useReadingState";
 import { articleMilliseconds } from "@shared/article-time";
 import { useRef, useMemo, useState, useEffect } from "react";
 import { getNewsInsightsCacheKey } from "@shared/source-api";
+import { validateTopicEvents } from "@shared/insight-topics";
 import { fetchNewsInsights } from "~/services/source.service";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { NEWS_INSIGHTS_TIME_ZONE } from "@shared/news-insights";
@@ -437,7 +438,9 @@ function InsightsPage() {
                                     </summary>
                                     <div className="insights-topic-disclosure-content">
                                         <TopicPanel
-                                            topics={insights?.topicEvents ?? []}
+                                            topics={insights ? insights.topicEvents : []}
+                                            itemCount={insights ? insights.itemCount : 0}
+                                            sourceCount={insights ? insights.sourceCount : 0}
                                             scope={displayedFilters.scope}
                                             onRead={handleReadTopicItem}
                                         />
@@ -748,15 +751,26 @@ function HotItemActions({
 /** Shows one expanded topic at a time with article links available on demand. */
 function TopicPanel({
     topics,
+    itemCount,
+    sourceCount,
     scope,
     onRead,
 }: {
-    topics: TopicEvent[];
+    topics: unknown;
+    itemCount: unknown;
+    sourceCount: unknown;
     scope: InsightScope;
     onRead: (item: TopicEvent["items"][number]) => void;
 }) {
     const [expandedTopicId, setExpandedTopicId] = useState<string | null>();
-    const visibleExpandedId = expandedTopicId === undefined ? getTopicKey(topics[0]) : expandedTopicId;
+    const rows = validateTopicEvents(topics, itemCount, sourceCount);
+    const visibleTopics = rows?.slice(0, 5) ?? [];
+    // Retain explicit collapse, but fall back to a valid visible group if the
+    // selected display ID disappears after refreshing or becomes invalid.
+    const visibleExpandedId =
+        expandedTopicId === null || visibleTopics.some((topic) => topic?.id === expandedTopicId && topic !== null)
+            ? expandedTopicId
+            : visibleTopics.find((topic) => topic !== null)?.id;
 
     return (
         <article className="insights-panel insights-topic-panel">
@@ -765,12 +779,25 @@ function TopicPanel({
                 <span className="insights-panel-subtitle">按当前内容聚合</span>
             </div>
             <div className="insights-topic-list">
-                {topics.length ? (
-                    topics.slice(0, 5).map((topic) => {
-                        const topicKey = getTopicKey(topic);
+                {!rows ? (
+                    <PanelEmpty label="话题统计异常，暂不可用" />
+                ) : visibleTopics.length ? (
+                    visibleTopics.map((topic, index) => {
+                        if (!topic) {
+                            return (
+                                <article key={`invalid:${index}`} className="insights-topic-row">
+                                    <PanelEmpty label="话题数据异常，暂不可用" />
+                                </article>
+                            );
+                        }
+                        // Display identity is separate from persistent event identity.
+                        const topicKey = topic.id;
                         const expanded = visibleExpandedId === topicKey;
                         return (
-                            <article key={topicKey} className={clsx("insights-topic-row", expanded && "is-expanded")}>
+                            <article
+                                key={`topic:${topicKey}`}
+                                className={clsx("insights-topic-row", expanded && "is-expanded")}
+                            >
                                 <button
                                     type="button"
                                     className="insights-topic-button"
@@ -785,23 +812,25 @@ function TopicPanel({
                                 </button>
                                 {expanded && (
                                     <div className="insights-topic-detail">
-                                        {topic.identityStatus === "registered" ? (
+                                        {topic.identity.status === "registered" ? (
                                             <Link
                                                 to="/archive"
-                                                search={{ event: topic.eventId }}
+                                                search={{ event: topic.identity.eventId }}
                                                 className="text-cyan-700 dark:text-cyan-300"
                                             >
                                                 查看已注册事件历史
                                             </Link>
                                         ) : (
                                             <span className="text-xs text-zinc-500">
-                                                {topic.identityStatus === "conflict"
+                                                {topic.identity.status === "conflict"
                                                     ? "归属冲突"
-                                                    : topic.identityStatus === "partial"
+                                                    : topic.identity.status === "partial"
                                                       ? "部分归属"
-                                                      : topic.identityStatus === "unavailable"
+                                                      : topic.identity.status === "unavailable"
                                                         ? "归属不可用"
-                                                        : "展示聚类，未确认持久归属"}
+                                                        : topic.identity.status === "invalid"
+                                                          ? "归属信息异常，暂不可用"
+                                                          : "展示聚类，未确认持久归属"}
                                             </span>
                                         )}
                                         <div className="insights-topic-keywords">
@@ -814,9 +843,9 @@ function TopicPanel({
                                                 />
                                             ))}
                                         </div>
-                                        {topic.items.slice(0, 3).map((item) => (
+                                        {topic.items.slice(0, 3).map((item, memberIndex) => (
                                             <NewsLink
-                                                key={item.id}
+                                                key={JSON.stringify([item.sourceId, item.id, memberIndex])}
                                                 href={item.url}
                                                 target="_blank"
                                                 rel="noopener noreferrer"
@@ -836,11 +865,6 @@ function TopicPanel({
             </div>
         </article>
     );
-}
-
-/** 展示分组与持久化身份不同：同一历史事件可能在当前视图分成多个组。 */
-function getTopicKey(topic: TopicEvent | undefined) {
-    return topic?.id;
 }
 
 /** Health is a separate global snapshot and is not affected by insight filters. */
