@@ -8,7 +8,15 @@ type InsightsPayload = {
 type InsightsResponseOptions = {
     itemCount?: number;
     partial?: boolean;
-    sourceActivity?: Array<{ sourceId: string; sourceName: string; itemCount: number }>;
+    sourceCount?: number;
+    sourceActivity?: Array<{ sourceId: string; sourceName?: string; itemCount: number }>;
+    categoryShares?: Array<{
+        categoryId: string;
+        categoryName: string;
+        itemCount: number;
+        sourceCount: number;
+        ratio: number;
+    }>;
     headlines?: string[];
     publicationTimes?: unknown[];
     generatedAt?: number;
@@ -282,6 +290,121 @@ test("isolates an invalid keyword series while preserving valid series", async (
     await expect(invalid.getByText("趋势数据异常", { exact: true })).toBeVisible();
     await expect(invalid.getByRole("img")).toHaveCount(0);
     await expect(invalid).not.toContainText("9 次");
+});
+
+test("isolates an invalid category ratio and recovers after refreshing valid counts", async ({ page }) => {
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: (_payload, requestIndex) => ({
+            body: createInsightsEnvelope({
+                itemCount: 3,
+                categoryShares: [
+                    {
+                        categoryId: "tech",
+                        categoryName: "科技",
+                        itemCount: 3,
+                        sourceCount: 1,
+                        ratio: requestIndex === 0 ? 0.5 : 1,
+                    },
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await page.getByText("补充统计", { exact: true }).click();
+    const category = page.locator(".insights-category-panel");
+    const source = page.locator(".insights-source-panel");
+    await expect(category.getByText("分类统计异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(category.getByRole("img")).toHaveCount(0);
+    await expect(source.getByRole("link", { name: "Hacker News，3 篇" })).toBeVisible();
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(category.getByRole("img")).toBeVisible();
+    await expect(category.locator(".insights-donut strong")).toHaveText("3");
+    await expect(category.getByText("分类统计异常，暂不可用", { exact: true })).toHaveCount(0);
+    expect(mocks.insightsRequests).toHaveLength(2);
+});
+
+test("does not display duplicated source activity in an otherwise valid snapshot", async ({ page }) => {
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                itemCount: 3,
+                sourceActivity: [
+                    { sourceId: "hackernews", sourceName: "Hacker News", itemCount: 2 },
+                    { sourceId: "hackernews", sourceName: "Hacker News", itemCount: 1 },
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await page.getByText("补充统计", { exact: true }).click();
+    const source = page.locator(".insights-source-panel");
+    await expect(source.getByText("来源统计异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(source.locator(".insights-source-bar-row")).toHaveCount(0);
+    await expect(page.locator(".insights-category-panel").getByRole("img")).toBeVisible();
+});
+
+test("isolates inconsistent source counts restored from a fresh cache", async ({ page }) => {
+    const mocks = await installInsightsMocks(page);
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect
+        .poll(() => page.evaluate(() => Boolean(localStorage.getItem("latestnews:news-reload-cache:v1"))))
+        .toBe(true);
+    const changed = await page.evaluate(() => {
+        const key = "latestnews:news-reload-cache:v1";
+        const snapshots = JSON.parse(localStorage.getItem(key) ?? "[]");
+        for (const snapshot of snapshots) {
+            const activity = snapshot.data?.data?.sourceActivity;
+            if (!Array.isArray(activity) || !activity.length) continue;
+            activity[0].itemCount += 1;
+            localStorage.setItem(key, JSON.stringify(snapshots));
+            return true;
+        }
+        return false;
+    });
+    expect(changed).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(page.locator(".insights-page-status").first()).toContainText("本地缓存");
+    await page.getByText("补充统计", { exact: true }).click();
+    await expect(
+        page.locator(".insights-source-panel").getByText("来源统计异常，暂不可用", { exact: true })
+    ).toBeVisible();
+    await expect(page.locator(".insights-category-panel").getByRole("img")).toBeVisible();
+    expect(mocks.insightsRequests).toHaveLength(1);
+});
+
+test("draws count-based category segments and source bars without rounding distortion", async ({ page }) => {
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                itemCount: 3000,
+                sourceCount: 4,
+                categoryShares: [
+                    { categoryId: "china", categoryName: "国内", itemCount: 1000, sourceCount: 2, ratio: 0.33 },
+                    { categoryId: "tech", categoryName: "科技", itemCount: 1000, sourceCount: 1, ratio: 0.33 },
+                    { categoryId: "world", categoryName: "国际", itemCount: 1000, sourceCount: 1, ratio: 0.33 },
+                ],
+                sourceActivity: [
+                    { sourceId: "hackernews", sourceName: "Hacker News", itemCount: 1000 },
+                    { sourceId: "bbc", sourceName: "BBC", itemCount: 1000 },
+                    { sourceId: "weibo", sourceName: "微博", itemCount: 999 },
+                    { sourceId: "zhihu", sourceName: "知乎", itemCount: 1 },
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await page.getByText("补充统计", { exact: true }).click();
+    const chart = page.locator(".insights-category-panel").getByRole("img");
+    await expect(chart).toBeVisible();
+    await expect(chart).toHaveAttribute("style", /100%\)/);
+    await expect(chart).toHaveAttribute("aria-label", /国内 33%.*科技 33%.*国际 33%/);
+    const small = page.locator(".insights-source-panel").getByRole("link", { name: "知乎，1 篇" });
+    await expect(small.locator("i")).toHaveAttribute("style", /width: 0\.1%/);
 });
 
 test("does not report success while pending and reports partial results", async ({ page }) => {
@@ -734,11 +857,12 @@ test("shows an expired insight immediately while a slow revalidation runs, witho
 function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
     const now = Date.now();
     const headlines = options.headlines ?? [firstHeadline];
+    const itemCount = options.itemCount ?? headlines.length;
     return {
         data: {
             generatedAt: options.generatedAt ?? now,
-            sourceCount: 2,
-            itemCount: options.itemCount ?? (headlines.length ? headlines.length : 0),
+            sourceCount: options.sourceCount ?? 2,
+            itemCount,
             hotRankings: headlines.map((title, index) => ({
                 id: `fixture-${index + 1}`,
                 rank: index + 1,
@@ -765,10 +889,12 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
             })),
             topicEvents: [],
             wordCloud: [],
-            sourceActivity: options.sourceActivity ?? [
-                { sourceId: "hackernews", sourceName: "Hacker News", itemCount: 1 },
-            ],
-            categoryShares: [],
+            sourceActivity:
+                options.sourceActivity ??
+                (itemCount ? [{ sourceId: "hackernews", sourceName: "Hacker News", itemCount }] : []),
+            categoryShares:
+                options.categoryShares ??
+                (itemCount ? [{ categoryId: "tech", categoryName: "科技", itemCount, sourceCount: 1, ratio: 1 }] : []),
             updateFrequency: options.updateFrequency ?? [
                 { startAt: now - 3_600_000, endAt: now, itemCount: 1, sourceCount: 1 },
             ],
