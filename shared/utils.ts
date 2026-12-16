@@ -1,27 +1,33 @@
-import { articleTimestamp } from "./article-time";
+import { articleTimestamp, articleMilliseconds } from "./article-time";
 
 export function relativeTime(timestamp: string | number) {
-    const parsed = articleTimestamp(timestamp);
-    const now = Date.now();
-    if (parsed === null || parsed > now) return undefined;
-    const date = new Date(parsed);
-    const diffInSeconds = (now - parsed) / 1000;
-    const diffInMinutes = diffInSeconds / 60;
-    const diffInHours = diffInMinutes / 60;
+    return relativeTimeFromMilliseconds(articleTimestamp(timestamp))?.label;
+}
 
-    if (diffInSeconds < 60) {
-        return "刚刚";
-    } else if (diffInMinutes < 60) {
-        const minutes = Math.floor(diffInMinutes);
-        return `${minutes}分钟前`;
-    } else if (diffInHours < 24) {
-        const hours = Math.floor(diffInHours);
-        return `${hours}小时前`;
+/** Format an already-normalized publication time, preserving its exact unit. */
+export function relativeTimeFromMilliseconds(value: unknown, format: "calendar" | "elapsed" = "calendar") {
+    const timestamp = articleMilliseconds(value);
+    const now = Date.now();
+    if (timestamp === null || timestamp > now) return undefined;
+
+    const elapsed = now - timestamp;
+    const minutes = Math.floor(elapsed / 60_000);
+    const hours = Math.floor(elapsed / 3_600_000);
+    const gap = format === "elapsed" ? " " : "";
+    let label: string;
+    if (minutes < 1) {
+        label = "刚刚";
+    } else if (minutes < 60) {
+        label = `${minutes}${gap}分钟前`;
+    } else if (hours < 24) {
+        label = `${hours}${gap}小时前`;
+    } else if (format === "elapsed") {
+        label = `${Math.floor(elapsed / 86_400_000)} 天前`;
     } else {
-        const month = date.getMonth() + 1;
-        const day = date.getDate();
-        return `${month}月${day}日`;
+        const date = new Date(timestamp);
+        label = `${date.getMonth() + 1}月${date.getDate()}日`;
     }
+    return { timestamp, label };
 }
 
 export function delay(ms: number) {

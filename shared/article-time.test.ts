@@ -1,6 +1,6 @@
 import { it, expect, describe } from "vitest";
 
-import { articleTimestamp } from "./article-time";
+import { articleTimestamp, articleMilliseconds } from "./article-time";
 
 describe("article publication timestamps", () => {
     it.each([
@@ -40,6 +40,15 @@ describe("article publication timestamps", () => {
         [" Thu, 26 Nov 2026 07:53:35 GMT ", Date.UTC(2026, 10, 26, 7, 53, 35)],
     ])("validates calendar or clock %s", (input, expected) => {
         expect(articleTimestamp(input)).toBe(expected);
+    });
+
+    it("validates normalized milliseconds without guessing units or truncating values", () => {
+        expect(articleMilliseconds(1)).toBe(1);
+        expect(articleMilliseconds(60_000)).toBe(60_000);
+        expect(articleMilliseconds(8_640_000_000_000_000)).toBe(8_640_000_000_000_000);
+        for (const input of [0, -1, 0.5, "60000", null, undefined, Infinity, NaN, 8_640_000_000_000_001]) {
+            expect(articleMilliseconds(input)).toBeNull();
+        }
     });
 
     it("preserves numeric seconds, milliseconds, and millisecond truncation", () => {

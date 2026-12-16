@@ -592,7 +592,7 @@
     flex: 0 0 auto;
 }
 
-.insights-design-surface .insights-hot-meta > span:nth-child(2) {
+.insights-design-surface .insights-hot-meta > span:nth-child(2):not(.insights-hot-time-unknown) {
     display: none;
 }
 

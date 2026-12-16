@@ -5,6 +5,13 @@ const rssDateTime =
     /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),?\s+)?(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{2}|\d{4})\s+(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?\s+(GMT|UTC|[+-]\d{4})$/i;
 const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
+/** Validate an already-normalized UTC millisecond value without guessing units. */
+export function articleMilliseconds(value: unknown): number | null {
+    return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= MAX_TIMESTAMP
+        ? value
+        : null;
+}
+
 /**
  * Normalize publication times to integral UTC milliseconds. Numeric values below
  * 1e11 are seconds, matching the existing API convention. Accept calendar dates,
@@ -24,8 +31,7 @@ export function articleTimestamp(value: unknown): number | null {
     } else {
         return null;
     }
-    const integral = Math.trunc(timestamp);
-    return Number.isFinite(timestamp) && integral > 0 && timestamp <= MAX_TIMESTAMP ? integral : null;
+    return timestamp <= MAX_TIMESTAMP ? articleMilliseconds(Math.trunc(timestamp)) : null;
 }
 
 function parseCalendarTimestamp(input: string): number {

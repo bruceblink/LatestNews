@@ -31,6 +31,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { NEWS_INSIGHTS_TIME_ZONE } from "@shared/news-insights";
 import { useSourceHealthSummary } from "~/hooks/useSourceHealth";
 import { useReloadCachedQuery } from "~/hooks/useReloadCachedQuery";
+import { useRelativePublicationTime } from "~/hooks/useRelativeTime";
 type InsightScope = UnifiedFeedScope;
 type SourceFilter = SourceID | "all";
 type InsightFilters = {
@@ -644,11 +645,7 @@ function HotRankingPanel({
                                 </NewsLink>
                                 <div className="insights-hot-meta">
                                     <span>{getSourceName(item.sourceId, item.sourceName)}</span>
-                                    {item.publishedAt && (
-                                        <time dateTime={new Date(item.publishedAt).toISOString()}>
-                                            {formatRelativeTime(item.publishedAt)}
-                                        </time>
-                                    )}
+                                    <HotPublicationTime publishedAt={item.publishedAt} />
                                 </div>
                             </div>
                             <HotItemActions
@@ -667,6 +664,13 @@ function HotRankingPanel({
             </div>
         </article>
     );
+}
+
+function HotPublicationTime({ publishedAt }: { publishedAt?: number }) {
+    const display = useRelativePublicationTime(publishedAt);
+    if (publishedAt === undefined) return null;
+    if (!display) return <span className="insights-hot-time-unknown">时间未知</span>;
+    return <time dateTime={new Date(display.timestamp).toISOString()}>{display.label}</time>;
 }
 
 function HotItemActions({
@@ -1132,14 +1136,4 @@ function formatUpdatedAt(value: number) {
         hour: "2-digit",
         minute: "2-digit",
     }).format(new Date(value));
-}
-
-function formatRelativeTime(value: number) {
-    const elapsed = Math.max(0, Date.now() - value);
-    const minutes = Math.floor(elapsed / 60_000);
-    if (minutes < 1) return "刚刚";
-    if (minutes < 60) return `${minutes} 分钟前`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours} 小时前`;
-    return `${Math.floor(hours / 24)} 天前`;
 }
