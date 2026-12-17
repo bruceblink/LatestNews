@@ -12,6 +12,7 @@ const article = (id: string, title: string, eventId = "event-v2-reviewed") => ({
 
 async function installMocks(page: Page) {
     let nextPageFailed = false;
+    const registeredAt = Date.parse("2026-11-23T00:00:00Z");
     await page.route("**/api/**", async (route) => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith("/v1/articles/search")) {
@@ -32,7 +33,13 @@ async function installMocks(page: Page) {
             return route.fulfill({
                 json: {
                     data: { status: "ok", searchMode: "fts", query: q, items },
-                    meta: { generatedAt: Date.now(), itemCount: items.length, limit: 50 },
+                    meta: {
+                        generatedAt: Date.now(),
+                        itemCount: items.length,
+                        limit: 50,
+                        ...(url.searchParams.has("source") ? { sourceId: url.searchParams.get("source") } : {}),
+                        ...(url.searchParams.has("since") ? { since: Date.parse(url.searchParams.get("since")!) } : {}),
+                    },
                     errors: [],
                 },
             });
@@ -51,7 +58,7 @@ async function installMocks(page: Page) {
                     data: {
                         eventId: "event-v2-reviewed",
                         canonicalEventId: "event-v2-canonical",
-                        registeredAt: Date.now(),
+                        registeredAt,
                         items,
                     },
                     meta: {
@@ -163,4 +170,78 @@ test("keeps historical search separate from offline content and fits mobile widt
     await expect(page.getByRole("link", { name: "历史报道一" })).toHaveCount(0);
     await context.setOffline(false);
     await expect(page.getByRole("link", { name: "历史报道一" })).toBeVisible();
+});
+
+test("rejects mismatched search envelopes and isolates malformed rows on retry", async ({ page }) => {
+    await installMocks(page);
+    let requests = 0;
+    await page.route(/\/v1\/articles\/search(?:\?|$)/, (route) => {
+        requests++;
+        const items = [
+            article("valid", "有效档案"),
+            {
+                ...article("broken", "错误编号文章"),
+                item: { id: null, title: "错误编号文章", url: "https://example.test/broken" },
+            },
+            { ...article("bad-key", "错误档案标识"), articleKey: "bad key" },
+            { ...article("bad-source", "错误来源"), sourceIds: [{}] },
+        ];
+        return route.fulfill({
+            json: {
+                data: { status: "ok", searchMode: "like", query: requests === 1 ? "wrong" : "history", items },
+                meta: { generatedAt: Date.now(), itemCount: items.length, limit: 50 },
+                errors: [],
+            },
+        });
+    });
+    await page.goto("/archive?q=history");
+    await expect(page.getByRole("alert")).toContainText("历史索引响应数据异常");
+    await expect(page.getByText("有效档案")).toHaveCount(0);
+    await page.getByRole("button", { name: "重试", exact: true }).click();
+    await expect(page.getByRole("link", { name: "有效档案" })).toBeVisible();
+    for (const title of ["错误编号文章", "错误档案标识", "错误来源"]) {
+        await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+    }
+    await expect(page.getByText("已返回 1 篇 · 当前可见 1 篇")).toBeVisible();
+});
+
+test("retains the event page when its identity changes and reloads consistently", async ({ page }) => {
+    await installMocks(page);
+    let changed = false;
+    const registeredAt = Date.parse("2026-11-23T00:00:00Z");
+    await page.route(/\/v1\/events\/event-v2-reviewed(?:\?|$)/, (route) => {
+        const after = new URL(route.request().url()).searchParams.get("after");
+        if (after) changed = true;
+        const items = after
+            ? [article("second", "新事件第二篇")]
+            : [article("first", changed ? "新事件第一篇" : "原事件第一篇")];
+        return route.fulfill({
+            json: {
+                data: {
+                    eventId: "event-v2-reviewed",
+                    canonicalEventId: changed ? "event-v2-new" : "event-v2-old",
+                    registeredAt,
+                    items,
+                },
+                meta: {
+                    generatedAt: Date.now(),
+                    itemCount: items.length,
+                    limit: 30,
+                    ...(!after ? { nextCursor: "article-v2-first" } : {}),
+                },
+                errors: [],
+            },
+        });
+    });
+    await page.goto("/archive?event=event-v2-reviewed");
+    await expect(page.getByRole("link", { name: "原事件第一篇" })).toBeVisible();
+    await page.getByRole("button", { name: "加载更多事件文章" }).click();
+    await expect(page.getByRole("alert")).toContainText("事件归属或注册信息已变化");
+    await expect(page.getByRole("link", { name: "原事件第一篇" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "新事件第二篇" })).toHaveCount(0);
+    await page.getByRole("button", { name: "重新加载事件" }).click();
+    await expect(page.getByRole("link", { name: "新事件第一篇" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "原事件第一篇" })).toHaveCount(0);
+    await page.getByRole("button", { name: "加载更多事件文章" }).click();
+    await expect(page.getByRole("link", { name: "新事件第二篇" })).toBeVisible();
 });

@@ -5,6 +5,11 @@ import { createApp } from "h3";
 import { createDatabase } from "db0";
 import sqliteConnector from "db0/connectors/better-sqlite3";
 import { it, vi, expect, afterAll, describe, beforeAll } from "vitest";
+import {
+    archiveEventIdentity,
+    projectArchiveArticle,
+    validateArticleEventResponse,
+} from "@shared/article-archive-validation";
 
 import eventHandler from "./[eventId].get";
 import { getCacheTable } from "../../../database/cache";
@@ -71,6 +76,18 @@ describe("article event history API", () => {
         await cache.set("v2ex", [items[0]]);
         await cache.delete("weibo");
         await cache.delete("v2ex");
+
+        const defaultFirst = validateArticleEventResponse(await readEvent("event-history"), "event-history");
+        const cursor = defaultFirst.meta.nextCursor!;
+        const defaultSecond = validateArticleEventResponse(
+            await readEvent("event-history", "?after=" + cursor),
+            "event-history",
+            cursor,
+            archiveEventIdentity(defaultFirst.data)
+        );
+        expect(defaultFirst.data.items.map(projectArchiveArticle)).toEqual(defaultFirst.data.items);
+        expect(defaultSecond.data.items.map(projectArchiveArticle)).toEqual(defaultSecond.data.items);
+        expect(defaultSecond.meta.itemCount).toBe(30);
 
         const first = await readEvent("event-history", "?limit=100");
         expect(first.data.eventId).toBe("event-history");

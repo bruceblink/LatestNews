@@ -1,6 +1,7 @@
 import type { SourceID, SourceResponse } from "@shared/types";
 import type { SourceHealthSummary } from "@shared/source-health-types";
 import type { DesktopCollectionMode } from "@shared/desktop-collection-mode";
+import type { ArchiveEventIdentity } from "@shared/article-archive-validation";
 import type { SourceMetadataResponse, SourceMetadataItemResponse } from "@shared/source-metadata";
 import type {
     SourceQuery,
@@ -11,9 +12,7 @@ import type {
     NewsInsightsPayload,
     SourceItemsResponse,
     SourceBatchResponse,
-    ArticleEventResponse,
     NewsInsightsResponse,
-    ArticleSearchResponse,
     EntireSourcesResponse,
 } from "@shared/source-api";
 
@@ -29,6 +28,7 @@ import { classifyNewsInsightsEnvelope } from "@shared/news-insights-envelope";
 import { createSourceMetadataResponse, createSourceMetadataItemResponse } from "@shared/source-metadata";
 import { filterSourceItems, parseSourceItemsSince, normalizeSourceItemsLimit } from "@shared/source-items";
 import { validateSourceHealthSummary, validateSourceHealthResponse } from "@shared/source-health-validation";
+import { validateArticleEventResponse, validateArticleSearchResponse } from "@shared/article-archive-validation";
 import { projectSourceMetadataResponse, projectSourceMetadataItemResponse } from "@shared/source-metadata-validation";
 import {
     validateSourceResponse,
@@ -64,13 +64,20 @@ export async function searchArticleArchive(
     signal?: AbortSignal
 ) {
     await requireArchiveRemote();
-    const result = await myFetch<ArticleSearchResponse>(sourceApi.articleSearchV1, { query, signal });
-    if (!result?.data || !Array.isArray(result.data.items) || !result.meta) throw new Error("Invalid archive response");
+    const result = validateArticleSearchResponse(
+        await myFetch<unknown>(sourceApi.articleSearchV1, { query, signal }),
+        query
+    );
     if (result.data.status === "unavailable") throw Object.assign(new Error("Index unavailable"), { status: 503 });
     return result;
 }
 
-export async function fetchArchiveEvent(eventId: string, after?: string, signal?: AbortSignal) {
+export async function fetchArchiveEvent(
+    eventId: string,
+    after?: string,
+    signal?: AbortSignal,
+    expectedIdentity?: ArchiveEventIdentity
+) {
     if (
         !validArchiveKey(eventId) ||
         eventId.startsWith("candidate-") ||
@@ -79,13 +86,11 @@ export async function fetchArchiveEvent(eventId: string, after?: string, signal?
         throw Object.assign(new Error("Invalid event key"), { status: 400 });
     }
     await requireArchiveRemote();
-    const result = await myFetch<ArticleEventResponse>(sourceApi.articleEventV1 + "/" + encodeURIComponent(eventId), {
+    const result = await myFetch<unknown>(sourceApi.articleEventV1 + "/" + encodeURIComponent(eventId), {
         query: { limit: 30, ...(after ? { after } : {}) },
         signal,
     });
-    if (!result?.data || result.data.eventId !== eventId || !Array.isArray(result.data.items) || !result.meta)
-        throw new Error("Invalid event response");
-    return result;
+    return validateArticleEventResponse(result, eventId, after, expectedIdentity);
 }
 
 export async function fetchSource(query: SourceQuery, headers?: Record<string, string>): Promise<SourceResponse> {

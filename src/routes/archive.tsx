@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
 import type { ArticleSearchItem } from "@shared/source-api";
+import type { ArchiveEventIdentity } from "@shared/article-archive-validation";
 
 import { useTitle } from "react-use";
 import { useState, useEffect } from "react";
@@ -12,9 +13,9 @@ import { NewsLink } from "~/components/reading/NewsLink";
 import { useReadingState } from "~/hooks/useReadingState";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery, useInfiniteQuery } from "@tanstack/react-query";
-import { safeNewsUrl, safeNewsItemLinks } from "@shared/news-url-policy";
 import { ReadingStateActions } from "~/components/reading/ReadingStateActions";
 import { fetchArchiveEvent, searchArticleArchive } from "~/services/source.service";
+import { archiveEventIdentity, projectArchiveArticle } from "@shared/article-archive-validation";
 import { validArchiveKey, archiveErrorLabel, normalizeArchiveSearch } from "@shared/article-archive";
 
 const limit = 50;
@@ -47,12 +48,13 @@ function ArchivePage() {
     });
     const event = useInfiniteQuery({
         queryKey: ["article-event", search.event],
-        queryFn: ({ signal, pageParam }) => fetchArchiveEvent(search.event!, pageParam, signal),
-        initialPageParam: undefined as string | undefined,
+        queryFn: ({ signal, pageParam }) =>
+            fetchArchiveEvent(search.event!, pageParam?.after, signal, pageParam?.identity),
+        initialPageParam: undefined as { after: string; identity: ArchiveEventIdentity } | undefined,
         getNextPageParam: (last, allPages) => {
             const next = last.meta.nextCursor;
             return validArchiveKey(next) && !allPages.slice(0, -1).some((page) => page.meta.nextCursor === next)
-                ? next
+                ? { after: next, identity: archiveEventIdentity(allPages[0].data) }
                 : undefined;
         },
         enabled: Boolean(search.event && !isOffline),
@@ -63,18 +65,11 @@ function ArchivePage() {
     const articles = search.event ? eventPages.flatMap((page) => page.data.items) : (query.data?.data.items ?? []);
     const { isHiddenUrl } = useReadingState();
     const seen = new Set<string>();
-    const safe = articles.flatMap((article) => {
-        if (
-            !article ||
-            typeof article.articleKey !== "string" ||
-            typeof article.title !== "string" ||
-            !Array.isArray(article.sourceIds)
-        )
-            return [];
-        const item = safeNewsItemLinks(article.item);
-        if (!item || !safeNewsUrl(article.canonicalUrl) || seen.has(article.articleKey)) return [];
+    const safe = articles.flatMap((row) => {
+        const article = projectArchiveArticle(row);
+        if (!article || seen.has(article.articleKey)) return [];
         seen.add(article.articleKey);
-        return [{ ...article, item }];
+        return [article];
     });
     const visible = showHidden ? safe : safe.filter((article) => !isHiddenUrl(article.item.url));
     const sources = Object.entries(dataSources).sort(([, a], [, b]) => a.name.localeCompare(b.name, "zh"));
@@ -225,28 +220,27 @@ function ArchivePage() {
                         {search.event && event.isError && (
                             <div role="alert">
                                 <p>{archiveErrorLabel(event.error, true)} 已加载的结果保留。</p>
-                                {!event.isFetchNextPageError && (
-                                    <button
-                                        type="button"
-                                        onClick={() => void event.refetch()}
-                                        className="rounded-lg border px-3 py-2 text-sm"
-                                    >
-                                        重试
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    disabled={event.isFetching}
+                                    onClick={() => void event.refetch()}
+                                    className="rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+                                >
+                                    重新加载事件
+                                </button>
                             </div>
                         )}
                         {search.event && event.hasNextPage && (
                             <button
                                 type="button"
-                                disabled={event.isFetchingNextPage}
+                                disabled={event.isFetching}
                                 onClick={() => void event.fetchNextPage()}
                                 className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
                             >
                                 {event.isFetchingNextPage ? "加载中…" : "加载更多事件文章"}
                             </button>
                         )}
-                        {!search.event && safe.length === limit && (
+                        {!search.event && query.data?.meta.itemCount === limit && (
                             <p className="text-sm text-zinc-500">已达到结果上限，请缩小关键词、来源或日期范围。</p>
                         )}
                     </>

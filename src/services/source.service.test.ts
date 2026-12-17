@@ -70,6 +70,74 @@ describe("desktop local crawler routing", () => {
         expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
     });
 
+    it("validates the history search response against the requested filters", async () => {
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        const query = { q: "history", source: "hackernews", since: "2026-11-01", limit: 30 };
+        const data = { status: "ok", searchMode: "fts", query: "history", items: [] };
+        const meta = {
+            generatedAt: 1780000000000,
+            itemCount: 0,
+            sourceId: "hackernews",
+            since: Date.parse("2026-11-01"),
+            limit: 30,
+        };
+        const result = { data, meta, errors: [] };
+        for (const broken of [
+            { ...result, data: { ...data, query: "other" } },
+            { ...result, data: { ...data, searchMode: "unavailable" } },
+            { ...result, meta: { ...meta, sourceId: "other" } },
+            { ...result, meta: { ...meta, since: undefined } },
+            { ...result, meta: { ...meta, itemCount: 1 } },
+            { ...result, meta: { ...meta, generatedAt: NaN } },
+            { ...result, meta: { ...meta, limit: 50 } },
+            { ...result, errors: [{}] },
+        ]) {
+            mockMyFetch.mockResolvedValueOnce(broken);
+            await expect(searchArticleArchive(query)).rejects.toMatchObject({ code: "ARCHIVE_RESPONSE_INVALID" });
+        }
+        mockMyFetch.mockResolvedValueOnce(result);
+        await expect(searchArticleArchive(query)).resolves.toEqual(result);
+        mockMyFetch.mockResolvedValueOnce({
+            ...result,
+            data: { ...data, status: "unavailable", searchMode: "unavailable" },
+        });
+        await expect(searchArticleArchive(query)).rejects.toMatchObject({ status: 503 });
+        expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
+    });
+
+    it("rejects nonadvancing event cursors and inconsistent page identities", async () => {
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        const identity = { canonicalEventId: "event-canonical", registeredAt: 1780000000000 };
+        const data = { eventId: "event-reviewed", ...identity, items: [] };
+        const meta = { generatedAt: 1780000000000, itemCount: 0, limit: 30, nextCursor: "article-z" };
+        const result = { data, meta, errors: [] };
+        for (const broken of [
+            { ...result, meta: { ...meta, nextCursor: "article-a" } },
+            { ...result, meta: { ...meta, nextCursor: "article-0" } },
+            { ...result, meta: { ...meta, itemCount: 1 } },
+            { ...result, data: { ...data, canonicalEventId: "candidate-invalid" } },
+        ]) {
+            mockMyFetch.mockResolvedValueOnce(broken);
+            await expect(fetchArchiveEvent("event-reviewed", "article-a")).rejects.toMatchObject({
+                code: "ARCHIVE_RESPONSE_INVALID",
+            });
+        }
+        for (const changed of [
+            { ...data, canonicalEventId: "event-other" },
+            { ...data, registeredAt: identity.registeredAt + 1 },
+        ]) {
+            mockMyFetch.mockResolvedValueOnce({ ...result, data: changed });
+            await expect(fetchArchiveEvent("event-reviewed", "article-a", undefined, identity)).rejects.toMatchObject({
+                code: "ARCHIVE_EVENT_CHANGED",
+            });
+        }
+        mockMyFetch.mockResolvedValueOnce(result);
+        await expect(fetchArchiveEvent("event-reviewed", "article-a", undefined, identity)).resolves.toEqual(result);
+        expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
+    });
+
     it("uses the remote API before an enabled local source", async () => {
         const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
