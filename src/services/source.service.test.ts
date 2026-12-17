@@ -405,6 +405,34 @@ describe("desktop local crawler routing", () => {
         expect(mockMyFetch).not.toHaveBeenCalled();
     });
 
+    it("rejects a malformed successful remote health response without switching to local statistics", async () => {
+        const bridge = createDesktopBridge([], {}, "https://news.example.com");
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        mockMyFetch.mockResolvedValueOnce({ data: [], meta: { totalSourceCount: 1 }, errors: [] });
+        await expect(fetchSourceHealthSummary()).rejects.toThrow("来源健康统计数据异常");
+        expect(bridge.getCrawlerSourceHealthSummary).not.toHaveBeenCalled();
+        mockMyFetch.mockResolvedValueOnce(null);
+        await expect(fetchSourceHealthSummary()).rejects.toThrow("来源健康统计数据异常");
+        expect(bridge.getCrawlerSourceHealthSummary).not.toHaveBeenCalled();
+    });
+
+    it("rejects contradictory local IPC health data and never requests a remote host in local mode", async () => {
+        const summary = { ...createHealthSummary(), cacheDegraded: 0 };
+        const bridge = createDesktopBridge([], {}, "", [], summary);
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        await expect(fetchSourceHealthSummary()).rejects.toThrow("来源健康统计数据异常");
+        expect(mockMyFetch).not.toHaveBeenCalled();
+    });
+
+    it("retains the existing auto-mode fallback for transport failure and validates the local result", async () => {
+        const summary = createHealthSummary();
+        const bridge = createDesktopBridge([], {}, "https://news.example.com", [], summary);
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        mockMyFetch.mockRejectedValueOnce(Object.assign(new Error("unavailable"), { status: 503 }));
+        await expect(fetchSourceHealthSummary()).resolves.toEqual(summary);
+        expect(bridge.getCrawlerSourceHealthSummary).toHaveBeenCalledOnce();
+    });
+
     it("does not fall back to local health data for authorization failures", async () => {
         const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });

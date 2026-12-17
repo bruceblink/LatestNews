@@ -1,3 +1,4 @@
+import { articleMilliseconds } from "./article-time";
 import { safeSourceErrorMessage } from "./source-error";
 import { getSourceAdapterKindLabel } from "./source-adapter";
 import { rankFailingSourcesByPriority } from "./source-ranking-policy";
@@ -48,7 +49,11 @@ export function formatSourceHealthDiagnostics(
     summary: SourceHealthSummary,
     options: SourceHealthDiagnosticOptions = {}
 ) {
-    const formatTime = options.formatTime ?? defaultFormatTime;
+    const formatter = options.formatTime ?? defaultFormatTime;
+    const formatTime = (time: number) => {
+        const timestamp = articleMilliseconds(time);
+        return timestamp === null ? "未知" : formatter(timestamp);
+    };
     const failingSources = rankFailingSourcesByPriority(summary.sources).slice(
         0,
         options.maxFailingSources ?? DEFAULT_MAX_FAILING_SOURCES
@@ -93,7 +98,8 @@ export function formatSourceHealthDiagnostics(
 }
 
 export function createSourceHealthDiagnosticFilename(summary: SourceHealthSummary) {
-    const timestamp = new Date(summary.updatedAt).toISOString().replace(/[:.]/g, "-");
+    const updatedAt = articleMilliseconds(summary.updatedAt);
+    const timestamp = updatedAt === null ? "unknown-time" : new Date(updatedAt).toISOString().replace(/[:.]/g, "-");
     return `latestnews-source-health-${timestamp}.txt`;
 }
 

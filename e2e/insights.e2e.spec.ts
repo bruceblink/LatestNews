@@ -1029,6 +1029,33 @@ test("preserves the same-range result after a manual refresh fails and supports 
     await expect(page.getByRole("status").first()).toContainText("数据已更新");
 });
 
+test("isolates malformed global health data without crashing reading insights", async ({ page }) => {
+    await installInsightsMocks(page);
+    await page.route("**/api/v1/health/sources", (route) =>
+        route.fulfill({
+            json: {
+                data: { id: "not-an-array" },
+                meta: {
+                    generatedAt: Date.now(),
+                    totalSourceCount: 1,
+                    healthyCount: 1,
+                    failingCount: 0,
+                    idleCount: 0,
+                    cacheDegradedCount: 0,
+                },
+                errors: [],
+            },
+        })
+    );
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    const panel = page.locator(".insights-health-panel");
+    await expect(panel.getByText("暂时无法读取来源健康状态", { exact: true })).toBeVisible();
+    await expect(panel.getByText("正常 --", { exact: true })).toBeVisible();
+    await expect(panel.getByText("显示最近一次可用状态", { exact: true })).toHaveCount(0);
+    await expect(panel.locator(".insights-health-source")).toHaveCount(0);
+});
+
 test("does not style an unsampled source as healthy", async ({ page }) => {
     await installInsightsMocks(page);
     await page.route("**/api/v1/health/sources", (route) =>
@@ -1043,8 +1070,26 @@ test("does not style an unsampled source as healthy", async ({ page }) => {
                     cacheDegradedCount: 0,
                 },
                 data: [
-                    { id: "hackernews", name: "Hacker News", status: "healthy", cacheDegraded: false },
-                    { id: "weibo", name: "微博", status: "idle", cacheDegraded: false },
+                    {
+                        id: "hackernews",
+                        name: "Hacker News",
+                        status: "healthy",
+                        cacheDegraded: false,
+                        successCount: 1,
+                        errorCount: 0,
+                        consecutiveFailures: 0,
+                        recentEvents: [],
+                    },
+                    {
+                        id: "weibo",
+                        name: "微博",
+                        status: "idle",
+                        cacheDegraded: false,
+                        successCount: 0,
+                        errorCount: 0,
+                        consecutiveFailures: 0,
+                        recentEvents: [],
+                    },
                 ],
                 errors: [],
             },
