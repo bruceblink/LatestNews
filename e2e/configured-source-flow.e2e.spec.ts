@@ -184,7 +184,8 @@ test("reads a configured source through detail, saved state, and history", async
 
 async function installConfiguredSourceMocks(page: Page) {
     await page.route("**/api/**", async (route) => {
-        const { pathname } = new URL(route.request().url());
+        const url = new URL(route.request().url());
+        const { pathname } = url;
 
         if (pathname.endsWith("/v1/health/sources")) {
             await route.fulfill({
@@ -288,6 +289,7 @@ async function installConfiguredSourceMocks(page: Page) {
                         status: "success",
                         itemCount: 1,
                         unfilteredItemCount: 1,
+                        ...(url.searchParams.has("limit") ? { limit: Number(url.searchParams.get("limit")) } : {}),
                     },
                     errors: [],
                 },

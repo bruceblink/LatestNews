@@ -220,6 +220,26 @@ describe("desktop local crawler routing", () => {
         });
     });
 
+    it("rejects a remote source response that ignores requested filters", async () => {
+        const bridge = createDesktopBridge([], {}, "https://news.example.com");
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        const query = { since: 200_000_000_000, limit: 1 };
+        mockMyFetch.mockResolvedValue(createItemsEnvelope(remoteSource));
+
+        await expect(fetchSourceItemsV1("hackernews", query)).rejects.toMatchObject({ status: 502 });
+        expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
+
+        mockMyFetch.mockResolvedValue(
+            createItemsEnvelope(remoteSource, {
+                since: 200_000_000_000,
+                limit: 1,
+            })
+        );
+        await expect(fetchSourceItemsV1("hackernews", query)).resolves.toMatchObject({
+            meta: { since: 200_000_000_000, limit: 1 },
+        });
+    });
+
     it("merges remote and local source responses when the remote omits a local source", async () => {
         const bridge = createDesktopBridge(["pcbeta-windows11"], { "pcbeta-windows11": localSource });
         vi.stubGlobal("window", { latestNewsDesktop: bridge });
@@ -798,7 +818,7 @@ function createSource(id: SourceID, title: string, itemId: string, items?: Sourc
     };
 }
 
-function createItemsEnvelope(data: SourceResponse) {
+function createItemsEnvelope(data: SourceResponse, filters: { since?: number; limit?: number } = {}) {
     return {
         data,
         meta: {
@@ -807,6 +827,7 @@ function createItemsEnvelope(data: SourceResponse) {
             status: data.status,
             itemCount: data.items.length,
             unfilteredItemCount: data.items.length,
+            ...filters,
         },
         errors: [],
     };

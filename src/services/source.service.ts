@@ -125,7 +125,7 @@ export async function fetchSourceItemsV1(
             query,
             ...(refreshHeaders && { headers: refreshHeaders }),
         });
-        return validateSourceItemsResponse(result, dataSources[id]?.redirect ?? id);
+        return validateSourceItemsResponse(result, dataSources[id]?.redirect ?? id, query);
     } catch (error) {
         if (remoteConfig.mode === "remote" || !bridge || !shouldFallbackToLocal(error)) throw error;
         if (!(await getDesktopLocalSourceIds()).has(id)) throw error;

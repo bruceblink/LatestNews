@@ -303,6 +303,7 @@ function installHealthMocks(
                         status: "success",
                         itemCount: 1,
                         unfilteredItemCount: 1,
+                        ...(url.searchParams.has("limit") ? { limit: Number(url.searchParams.get("limit")) } : {}),
                     },
                     errors: [],
                 },

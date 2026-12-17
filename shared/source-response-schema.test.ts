@@ -72,6 +72,43 @@ describe("source response contract", () => {
         expect(() => validateSourceBatchResponse({ ...batch, meta: undefined })).toThrow();
     });
 
+    it("requires single source response filters to match the request", () => {
+        const response = {
+            data: source,
+            meta: {
+                generatedAt: 100,
+                sourceId: "hackernews",
+                status: "success",
+                itemCount: 1,
+                unfilteredItemCount: 1,
+                since: 200_000_000_000,
+                limit: 1,
+            },
+            errors: [],
+        };
+        expect(validateSourceItemsResponse(response, "hackernews", { since: "200000000", limit: "1" })).toEqual(
+            response
+        );
+        expect(() =>
+            validateSourceItemsResponse({ ...response, meta: { ...response.meta, since: undefined } }, "hackernews", {
+                since: 200_000_000_000,
+                limit: 1,
+            })
+        ).toThrow("新闻来源响应格式无效");
+        expect(() =>
+            validateSourceItemsResponse({ ...response, meta: { ...response.meta, limit: undefined } }, "hackernews", {
+                since: 200_000_000_000,
+                limit: 1,
+            })
+        ).toThrow("新闻来源响应格式无效");
+        expect(
+            validateSourceItemsResponse(
+                { ...response, meta: { ...response.meta, since: undefined, limit: undefined } },
+                "hackernews"
+            )
+        ).toEqual({ ...response, meta: { ...response.meta, since: undefined, limit: undefined } });
+    });
+
     it("rejects a mismatched bridge or single source identity and strips unknown fields", () => {
         expect(() => validateSourceResponse(source, "weibo")).toThrow();
         expect(() =>

@@ -3,10 +3,11 @@ import { z } from "zod";
 import { isKnownCode } from "./source-error";
 import { wireNewsItemSchema } from "./news-item-schema";
 import { sourceResponseStatuses } from "./source-response-status";
+import { parseSourceItemsSince, normalizeSourceItemsLimit } from "./source-items";
 
 import type { SourceID, SourceResponse } from "./types";
 import type { PublicSourceErrorCode } from "./source-error";
-import type { SourceBatchResponse, SourceItemsResponse } from "./source-api";
+import type { SourceItemsQuery, SourceBatchResponse, SourceItemsResponse } from "./source-api";
 
 // Reject oversized arrays before the element schema is evaluated.
 function boundedArray<T extends z.ZodType>(item: T, maximum: number) {
@@ -118,9 +119,26 @@ export function validateSourceResponse(value: unknown, expectedId?: SourceID): S
     return parsed.data;
 }
 
-export function validateSourceItemsResponse(value: unknown, expectedId: SourceID): SourceItemsResponse {
+export function validateSourceItemsResponse(
+    value: unknown,
+    expectedId: SourceID,
+    query?: SourceItemsQuery
+): SourceItemsResponse {
     const parsed = sourceItemsResponseSchema.safeParse(value);
     if (!parsed.success || parsed.data.data.id !== expectedId) throw invalidResponse();
+
+    if (query) {
+        const expectedSince = query.since === undefined ? undefined : parseSourceItemsSince(query.since);
+        const expectedLimit = query.limit === undefined ? undefined : normalizeSourceItemsLimit(query.limit);
+        if (
+            (query.since !== undefined && expectedSince === undefined && query.since !== "") ||
+            (query.limit !== undefined && expectedLimit === undefined && query.limit !== "") ||
+            parsed.data.meta.since !== expectedSince ||
+            parsed.data.meta.limit !== expectedLimit
+        )
+            throw invalidResponse();
+    }
+
     return parsed.data;
 }
 

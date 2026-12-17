@@ -145,7 +145,8 @@ async function installReadingFlowMocks(
     items: Array<typeof fixtureItem & { mobileUrl?: string }> = [fixtureItem]
 ) {
     await page.route("**/api/**", async (route) => {
-        const { pathname } = new URL(route.request().url());
+        const url = new URL(route.request().url());
+        const { pathname } = url;
         if (pathname.endsWith("/v1/health/sources")) {
             await route.fulfill({
                 json: {
@@ -246,6 +247,7 @@ async function installReadingFlowMocks(
                         status: "success",
                         itemCount: items.length,
                         unfilteredItemCount: items.length,
+                        ...(url.searchParams.has("limit") ? { limit: Number(url.searchParams.get("limit")) } : {}),
                     },
                     errors: [],
                 },
