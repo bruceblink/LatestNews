@@ -18,6 +18,7 @@ type InsightsResponseOptions = {
         ratio: number;
     }>;
     topicEvents?: Array<ReturnType<typeof createTopicFixture>>;
+    hotRankings?: unknown[];
     headlines?: string[];
     publicationTimes?: unknown[];
     generatedAt?: number;
@@ -570,6 +571,171 @@ test("isolates inconsistent cached topic statistics and recovers after a valid r
     expect(mocks.insightsRequests).toHaveLength(2);
 });
 
+function createHotFixture(title: string, index: number, publishedAt?: unknown) {
+    const isTech = index % 2 === 0;
+    const sourceId = isTech ? "hackernews" : "weibo";
+    const sourceName = isTech ? "Hacker News" : "微博";
+    return {
+        id: `fixture-${index + 1}`,
+        rank: index + 1,
+        title,
+        url: `https://example.test/insights/${index + 1}`,
+        sourceId,
+        sourceName,
+        publishedAt,
+        score: 90 - index,
+        sources: [sourceId],
+        sourceNames: [sourceName],
+        itemCount: 1,
+        keywords: ["fixture"],
+        signals: {
+            sourceCoverage: 1,
+            duplicateCount: 1,
+            recencyScore: 1,
+            sourceWeight: 1,
+            categoryWeight: 1,
+            readPenalty: 0,
+            categoryDistribution: [
+                {
+                    categoryId: isTech ? "tech" : "china",
+                    categoryName: isTech ? "科技" : "国内",
+                    itemCount: 1,
+                    sourceCount: 1,
+                },
+            ],
+            rankingReason: "Static test fixture.",
+        },
+    };
+}
+
+test("isolates malformed ranks and ranking signals without promoting valid peers", async ({ page }) => {
+    const wrongSignals = createHotFixture("错误排名信号", 1);
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                itemCount: 3,
+                hotRankings: [
+                    { ...createHotFixture("错误排名", 0), rank: 5 },
+                    { ...wrongSignals, signals: { ...wrongSignals.signals, duplicateCount: 0 } },
+                    createHotFixture(firstHeadline, 2),
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    const panel = page.locator(".insights-hot-panel");
+    await expect(panel.getByText("热点数据异常，暂不可用", { exact: true })).toHaveCount(2);
+    await expect(panel.getByRole("link", { name: "错误排名", exact: true })).toHaveCount(0);
+    await expect(panel.getByRole("link", { name: "错误排名信号", exact: true })).toHaveCount(0);
+    const valid = panel.locator(".insights-hot-row").filter({ hasText: firstHeadline });
+    await expect(valid.locator(".insights-rank-badge")).toHaveText("3");
+    await expect(valid.getByRole("button", { name: "收藏", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "发布时间分布", exact: true })).toBeVisible();
+});
+
+test("guards reading actions against invalid hot rows including duplicate IDs beyond the visible limit", async ({
+    page,
+}) => {
+    await page.context().route("https://example.test/**", (route) => route.fulfill({ body: "Fixture article" }));
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: createInsightsEnvelope({
+                itemCount: 5,
+                hotRankings: [
+                    createHotFixture("重复展示分组", 0),
+                    createHotFixture(firstHeadline, 1),
+                    { ...createHotFixture("无效链接", 2), url: "invalid" },
+                    createHotFixture(secondHeadline, 3),
+                    { ...createHotFixture("不可见重复分组", 4), id: "fixture-1" },
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    const panel = page.locator(".insights-hot-panel");
+    await expect(panel.getByText("热点数据异常，暂不可用", { exact: true })).toHaveCount(2);
+    await expect(panel.getByRole("button", { name: "收藏", exact: true })).toHaveCount(2);
+    await expect(panel.getByText("重复展示分组", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("无效链接", { exact: true })).toHaveCount(0);
+    const valid = panel.locator(".insights-hot-row").filter({ hasText: firstHeadline });
+    await expect(valid.locator(".insights-rank-badge")).toHaveText("2");
+    await valid.getByRole("button", { name: "收藏", exact: true }).click();
+    await expect(valid.getByRole("button", { name: "取消收藏", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await valid.locator(".insights-hot-more summary").click();
+    await valid.getByRole("button", { name: "稍后读", exact: true }).click();
+    await expect(valid.getByRole("button", { name: "移出稍后读", exact: true })).toBeVisible();
+    await valid.locator(".insights-hot-more summary").click();
+    const popupPromise = page.waitForEvent("popup");
+    await valid.getByRole("link", { name: firstHeadline, exact: true }).click();
+    const popup = await popupPromise;
+    await popup.close();
+    await page.getByRole("link", { name: "阅读历史", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "阅读历史", level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(page.getByText("重复展示分组", { exact: true })).toHaveCount(0);
+});
+
+test("rejects contradictory ranking order and recovers on a valid refresh", async ({ page }) => {
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: (_payload, index) => ({
+            body: createInsightsEnvelope({
+                itemCount: 2,
+                hotRankings: [
+                    createHotFixture(firstHeadline, 0),
+                    { ...createHotFixture(secondHeadline, 1), score: index === 0 ? 100 : 90 },
+                ],
+            }),
+        }),
+    });
+    await page.goto("/insights");
+    const panel = page.locator(".insights-hot-panel");
+    await expect(panel.getByText("热点统计异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "发布时间分布", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(panel.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(panel.getByRole("link", { name: secondHeadline, exact: true })).toBeVisible();
+    await expect(panel.getByText("热点统计异常，暂不可用", { exact: true })).toHaveCount(0);
+    expect(mocks.insightsRequests).toHaveLength(2);
+});
+
+test("isolates a schema-valid cached hot row with wrong source coverage and restores it after refresh", async ({
+    page,
+}) => {
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: () => ({ body: createInsightsEnvelope({ headlines: [firstHeadline, secondHeadline] }) }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect
+        .poll(() => page.evaluate(() => Boolean(localStorage.getItem("latestnews:news-reload-cache:v1"))))
+        .toBe(true);
+    const changed = await page.evaluate(() => {
+        const key = "latestnews:news-reload-cache:v1";
+        const snapshots = JSON.parse(localStorage.getItem(key) ?? "[]");
+        for (const snapshot of snapshots) {
+            const rows = snapshot.data?.data?.hotRankings;
+            if (!Array.isArray(rows) || !rows.length) continue;
+            rows[0].signals.sourceCoverage += 1;
+            localStorage.setItem(key, JSON.stringify(snapshots));
+            return true;
+        }
+        return false;
+    });
+    expect(changed).toBe(true);
+    await page.reload();
+    await expect(page.locator(".insights-page-status").first()).toContainText("本地缓存");
+    const panel = page.locator(".insights-hot-panel");
+    await expect(panel.getByText("热点数据异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("link", { name: firstHeadline, exact: true })).toHaveCount(0);
+    await expect(panel.getByRole("link", { name: secondHeadline, exact: true })).toBeVisible();
+    expect(mocks.insightsRequests).toHaveLength(1);
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(panel.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(panel.getByText("热点数据异常，暂不可用", { exact: true })).toHaveCount(0);
+    expect(mocks.insightsRequests).toHaveLength(2);
+});
+
 test("does not report success while pending and reports partial results", async ({ page }) => {
     const mocks = await installInsightsMocks(page, {
         holdFirstInsightsRequest: true,
@@ -1019,37 +1185,16 @@ test("shows an expired insight immediately while a slow revalidation runs, witho
 
 function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
     const now = Date.now();
-    const headlines = options.headlines ?? [firstHeadline];
+    const headlines = options.headlines ?? (options.itemCount === 0 ? [] : [firstHeadline]);
     const itemCount = options.itemCount ?? headlines.length;
     return {
         data: {
             generatedAt: options.generatedAt ?? now,
             sourceCount: options.sourceCount ?? 2,
             itemCount,
-            hotRankings: headlines.map((title, index) => ({
-                id: `fixture-${index + 1}`,
-                rank: index + 1,
-                title,
-                url: `https://example.test/insights/${index + 1}`,
-                sourceId: index % 2 === 0 ? "hackernews" : "weibo",
-                sourceName: index % 2 === 0 ? "Hacker News" : "微博",
-                publishedAt: options.publicationTimes?.[index],
-                score: 90 - index,
-                sources: [index % 2 === 0 ? "hackernews" : "weibo"],
-                sourceNames: [index % 2 === 0 ? "Hacker News" : "微博"],
-                itemCount: 1,
-                keywords: ["fixture"],
-                signals: {
-                    sourceCoverage: 1,
-                    duplicateCount: 0,
-                    recencyScore: 1,
-                    sourceWeight: 1,
-                    categoryWeight: 1,
-                    readPenalty: 0,
-                    categoryDistribution: [],
-                    rankingReason: "Static test fixture.",
-                },
-            })),
+            hotRankings:
+                options.hotRankings ??
+                headlines.map((title, index) => createHotFixture(title, index, options.publicationTimes?.[index])),
             topicEvents: options.topicEvents ?? [],
             wordCloud: [],
             sourceActivity:
