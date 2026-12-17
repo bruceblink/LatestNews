@@ -20,7 +20,7 @@ export interface RuntimeSourceDefinition {
     disableReason?: SourceDisableReason;
 }
 
-const runtimeSourceSchema = z
+export const runtimeSourceSchema = z
     .object({
         id: z.string().refine(isDynamicSourceId),
         name: z.string().trim().min(1).max(80),
@@ -59,13 +59,25 @@ export function createRuntimeSourceMetadataItem(source: RuntimeSourceDefinition)
     };
 }
 
-export function parseRuntimeSourceCatalog(input: unknown): SourceMetadataItem[] {
+/** Provider registration accepts mixed legacy/runtime definitions. Persisted
+ * runtime catalogs and the desktop IPC list contain only namespaced sources. */
+export function parseRuntimeSourceCatalog(input: unknown, runtimeOnly = false): SourceMetadataItem[] {
     if (!Array.isArray(input)) throw new Error("Runtime source catalog must be an array.");
 
     const validated: SourceMetadataItem[] = [];
     const seen = new Set<string>();
     for (const candidate of input) {
-        if (!isRecord(candidate) || typeof candidate.id !== "string" || !candidate.id.startsWith("ext.")) continue;
+        if (
+            !isRecord(candidate) ||
+            typeof candidate.id !== "string" ||
+            !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(candidate.id)
+        ) {
+            throw new Error("Invalid runtime source catalog row.");
+        }
+        if (!candidate.id.startsWith("ext.")) {
+            if (runtimeOnly) throw new Error("Unexpected non-runtime source in runtime catalog.");
+            continue;
+        }
         const parsed = runtimeSourceSchema.safeParse(candidate);
         if (!parsed.success) {
             throw new Error(`Invalid runtime source metadata for ${candidate.id}.`);

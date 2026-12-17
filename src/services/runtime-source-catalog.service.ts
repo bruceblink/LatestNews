@@ -1,8 +1,10 @@
 import type { SourceID } from "@shared/types";
-import type { SourceMetadataItem, SourceMetadataResponse } from "@shared/source-metadata";
+import type { SourceMetadataItem } from "@shared/source-metadata";
 
 import { atom, getDefaultStore } from "jotai";
 import { sourceApi } from "@shared/source-api";
+import { isDynamicSourceId } from "@shared/dynamic-source-id";
+import { projectSourceMetadataResponse } from "@shared/source-metadata-validation";
 import { parseRuntimeSourceCatalog, registerRuntimeSourceCatalog } from "@shared/runtime-source-catalog";
 
 import { myFetch } from "../utils";
@@ -35,7 +37,7 @@ function readSnapshot(): Pick<CatalogState, "snapshot" | "remoteCheckedAt" | "re
         const raw = window.localStorage.getItem(storageKey) ?? "null";
         if (raw.length > MAX_CATALOG_STORAGE_CHARS) return { snapshot: result };
         const stored: unknown = JSON.parse(raw);
-        if (Array.isArray(stored)) result.unassigned = parseRuntimeSourceCatalog(stored);
+        if (Array.isArray(stored)) result.unassigned = parseRuntimeSourceCatalog(stored, true);
         else if (stored && typeof stored === "object") {
             const record = stored as Record<string, unknown>;
             const scope = getBrowserNewsCacheScope();
@@ -44,7 +46,7 @@ function readSnapshot(): Pick<CatalogState, "snapshot" | "remoteCheckedAt" | "re
                 if (!(side in stored)) continue;
                 if (side === "remote" && typeof record.remoteScope === "string" && !sameTarget) continue;
                 try {
-                    result[side] = parseRuntimeSourceCatalog(record[side]);
+                    result[side] = parseRuntimeSourceCatalog(record[side], true);
                     if (
                         side === "remote" &&
                         sameTarget &&
@@ -92,7 +94,7 @@ function registerSnapshot(state: CatalogState) {
 
 function replaceCatalog(side: CatalogSide, input: unknown) {
     const current = catalogState();
-    const sources = new Map(parseRuntimeSourceCatalog(input).map((source) => [source.id, source]));
+    const sources = new Map(parseRuntimeSourceCatalog(input, true).map((source) => [source.id, source]));
     for (const source of current.snapshot[side]) {
         if (!sources.has(source.id)) sources.set(source.id, { ...source, disabled: true, disableReason: "manual" });
     }
@@ -189,6 +191,10 @@ export async function bootstrapRuntimeSourceCatalog() {
 }
 
 async function loadRemoteCatalog() {
-    const response = await myFetch<SourceMetadataResponse>(sourceApi.sourcesV1);
-    replaceCatalog("remote", response.data.sources);
+    const response = projectSourceMetadataResponse(await myFetch<unknown>(sourceApi.sourcesV1));
+    if (!response) throw new Error("来源目录响应数据异常，暂不可用。");
+    replaceCatalog(
+        "remote",
+        response.data.sources.filter(({ id }) => isDynamicSourceId(id))
+    );
 }

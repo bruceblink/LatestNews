@@ -2,6 +2,7 @@ import { z } from "zod";
 import { safeNewsUrl } from "@shared/news-url-policy";
 import { describeSourceError } from "@shared/source-error";
 import { classifyNewsInsightsEnvelope } from "@shared/news-insights-envelope";
+import { projectSourceMetadataResponse, projectSourceMetadataItemResponse } from "@shared/source-metadata-validation";
 import {
     sourceResponseSchema,
     sourceItemsResponseSchema,
@@ -118,44 +119,19 @@ const batch = sourceBatchResponseSchema.refine(
 const sourceItems = sourceItemsResponseSchema.refine(
     (r) => ["success", "cache"].includes(r.data.status) && r.data.items.length > 0 && r.errors.length === 0
 );
-const metadataItem = z.object({
-    id: str,
-    name: str,
-    interval: num,
-    color: str,
-    type: z.enum(["normal", "hottest", "realtime"]),
-    disabled: z.boolean(),
-    column: optionalString,
-    columnName: optionalString,
-    title: optionalString,
-    description: optionalString,
-    home: optionalString,
-    redirectTo: optionalString,
-    disableReason: optionalString,
-});
-const metadata = z.object({
-    data: z.object({
-        sources: z.array(metadataItem),
-        columns: z.array(z.object({ id: str, name: str, sourceIds: strings })),
-    }),
-    meta: z.object({ generatedAt: num, sourceCount: num, redirectCount: num, disabledCount: num, columnCount: num }),
-});
-const metadataDetail = z.object({
-    data: metadataItem,
-    meta: z.object({ generatedAt: num, sourceId: str, canonicalSourceId: str, redirected: z.boolean() }),
-    errors: z.array(z.unknown()).length(0),
-});
-
 const validators = {
     insights,
     source: freshSource,
     "source-items": sourceItems,
     feed: batch,
-    metadata,
-    "metadata-item": metadataDetail,
 };
-export type NewsReloadKind = keyof typeof validators;
-export function projectNewsReloadData(kind: NewsReloadKind, data: unknown) {
+export type NewsReloadKind = keyof typeof validators | "metadata" | "metadata-item";
+export function projectNewsReloadData(kind: NewsReloadKind, data: unknown, queryKey?: readonly unknown[]) {
+    if (kind === "metadata") return projectSourceMetadataResponse(data);
+    if (kind === "metadata-item") {
+        if (queryKey && (queryKey[0] !== "source-metadata-item" || typeof queryKey[1] !== "string")) return undefined;
+        return projectSourceMetadataItemResponse(data, typeof queryKey?.[1] === "string" ? queryKey[1] : undefined);
+    }
     if (kind === "insights") {
         const state = classifyNewsInsightsEnvelope(data);
         if (state !== "complete" && state !== "partial") return undefined;

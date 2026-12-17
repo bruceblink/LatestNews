@@ -25,7 +25,7 @@ for (const failedSide of ["remote", "desktop"] as const) {
     test(`keeps the saved ${failedSide} directory when only the other directory responds`, async ({ page }) => {
         await installConfiguredSourceMocks(page);
         if (failedSide === "remote") await page.route("**/api/v1/sources", (route) => route.abort());
-        else await page.route("**/api/v1/sources", (route) => route.fulfill({ json: { data: { sources: [] } } }));
+        else await page.route("**/api/v1/sources", (route) => route.fulfill({ json: catalogEnvelope([]) }));
         await page.addInitScript(
             ({ storageKey, remote, desktop, failDesktop }) => {
                 localStorage.setItem(
@@ -65,12 +65,51 @@ for (const failedSide of ["remote", "desktop"] as const) {
     });
 }
 
+test("preserves a saved dynamic source when a successful directory contains an invalid row", async ({ page }) => {
+    await installConfiguredSourceMocks(page);
+    let validEmpty = false;
+    await page.route("**/api/v1/sources", (route) =>
+        route.fulfill({
+            json: {
+                data: { sources: validEmpty ? [] : [null], columns: [] },
+                meta: {
+                    generatedAt: Date.now(),
+                    sourceCount: validEmpty ? 0 : 1,
+                    redirectCount: 0,
+                    disabledCount: 0,
+                    columnCount: 0,
+                },
+            },
+        })
+    );
+    await page.addInitScript(
+        ({ key, source }) => {
+            if (!localStorage.getItem(key))
+                localStorage.setItem(key, JSON.stringify({ remote: [source], desktop: [], unassigned: [] }));
+            localStorage.setItem("metadata", JSON.stringify({ data: { focus: [source.id] }, updatedTime: 1 }));
+        },
+        { key: catalogStorageKey, source: remoteSource }
+    );
+    await page.goto("/c/focus");
+    const card = page
+        .locator(".news-card")
+        .filter({ has: page.getByRole("link", { name: remoteSource.name, exact: true }) });
+    await expect(card).toBeVisible();
+    const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), catalogStorageKey);
+    expect(saved.remote[0].disabled).toBe(false);
+    expect(saved.remoteCheckedAt).toBeUndefined();
+    await expect(card.getByText("已停用", { exact: true })).toHaveCount(0);
+    validEmpty = true;
+    await page.reload();
+    await expect(card.getByText("已停用", { exact: true })).toBeVisible();
+});
+
 test("shows a saved follow and discovery entry when the catalog arrives after the first render", async ({ page }) => {
     const releaseCatalog = Promise.withResolvers<void>();
     await installConfiguredSourceMocks(page);
     await page.route("**/api/v1/sources", async (route) => {
         await releaseCatalog.promise;
-        await route.fulfill({ json: { data: { sources: [remoteSource] } } });
+        await route.fulfill({ json: catalogEnvelope([remoteSource]) });
     });
     await page.addInitScript((id) => {
         localStorage.setItem("metadata", JSON.stringify({ data: { focus: [id] }, updatedTime: 1 }));
@@ -258,4 +297,17 @@ async function installConfiguredSourceMocks(page: Page) {
 
         await route.fulfill({ json: { data: [], errors: [] } });
     });
+}
+
+function catalogEnvelope(sources: (typeof remoteSource)[]) {
+    return {
+        data: { sources, columns: [] },
+        meta: {
+            generatedAt: Date.now(),
+            sourceCount: sources.length,
+            redirectCount: 0,
+            disabledCount: sources.filter((source) => source.disabled).length,
+            columnCount: 0,
+        },
+    };
 }

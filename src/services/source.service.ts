@@ -29,6 +29,7 @@ import { classifyNewsInsightsEnvelope } from "@shared/news-insights-envelope";
 import { createSourceMetadataResponse, createSourceMetadataItemResponse } from "@shared/source-metadata";
 import { filterSourceItems, parseSourceItemsSince, normalizeSourceItemsLimit } from "@shared/source-items";
 import { validateSourceHealthSummary, validateSourceHealthResponse } from "@shared/source-health-validation";
+import { projectSourceMetadataResponse, projectSourceMetadataItemResponse } from "@shared/source-metadata-validation";
 import {
     validateSourceResponse,
     validateSourceItemsResponse,
@@ -454,30 +455,37 @@ export async function fetchSourceHealthSummary(): Promise<SourceHealthSummary> {
     return summary;
 }
 
-export function fetchSourceMetadata(): Promise<SourceMetadataResponse> {
-    return fetchDesktopPreferred(
-        () => myFetch(sourceApi.sourcesV1),
+export async function fetchSourceMetadata(): Promise<SourceMetadataResponse> {
+    const result = await fetchDesktopPreferred<unknown>(
+        () => myFetch<unknown>(sourceApi.sourcesV1),
         async (bridge) => {
             await waitForRuntimeCatalog(loadDesktopRuntimeSourceCatalog(bridge));
             return createSourceMetadataResponse();
         }
     );
+    const response = projectSourceMetadataResponse(result);
+    if (!response) throw new Error("来源目录响应数据异常，暂不可用。");
+    return response;
 }
 
-export function fetchSourceMetadataItem(id: SourceID): Promise<SourceMetadataItemResponse> {
-    if (isDynamicSourceId(id) && dataSources[id]?.disable) {
-        return Promise.resolve(createSourceMetadataItemResponse({ sourceId: id })!);
-    }
-    return fetchDesktopPreferred(
-        () => myFetch(getSourceMetadataPath(id)),
-        async (bridge) => {
-            await waitForRuntimeCatalog(loadDesktopRuntimeSourceCatalog(bridge));
-            const response = createSourceMetadataItemResponse({ sourceId: id });
-            if (!response) throw new Error(`本地来源目录不包含来源 ${id}。`);
-            return response;
-        },
-        id
-    );
+export async function fetchSourceMetadataItem(id: SourceID): Promise<SourceMetadataItemResponse> {
+    const result =
+        isDynamicSourceId(id) && dataSources[id]?.disable
+            ? createSourceMetadataItemResponse({ sourceId: id })
+            : await fetchDesktopPreferred<unknown>(
+                  () => myFetch<unknown>(getSourceMetadataPath(id)),
+                  async (bridge) => {
+                      await waitForRuntimeCatalog(loadDesktopRuntimeSourceCatalog(bridge));
+                      const response = createSourceMetadataItemResponse({ sourceId: id });
+                      if (!response) throw new Error(`本地来源目录不包含来源 ${id}。`);
+                      return response;
+                  },
+                  id
+              );
+    // A corrupt successful remote response is not a transport failure.
+    const response = projectSourceMetadataItemResponse(result, id);
+    if (!response) throw new Error("来源详情响应数据异常，暂不可用。");
+    return response;
 }
 
 type DesktopBridge = NonNullable<Window["latestNewsDesktop"]>;

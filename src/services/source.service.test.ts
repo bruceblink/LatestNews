@@ -3,7 +3,7 @@ import { it, vi, expect, describe, afterEach } from "vitest";
 import { createNewsInsights } from "../../shared/news-insights";
 import { createDynamicSourceId } from "../../shared/dynamic-source-id";
 import { sourceApi, getSourceItemsPath } from "../../shared/source-api";
-import { createSourceMetadataResponse } from "../../shared/source-metadata";
+import { createSourceMetadataResponse, createSourceMetadataItemResponse } from "../../shared/source-metadata";
 import {
     clearRuntimeSourceCatalog,
     registerRuntimeSourceCatalog,
@@ -381,6 +381,49 @@ describe("desktop local crawler routing", () => {
         expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
         expect(mockMyFetch).toHaveBeenNthCalledWith(1, sourceApi.sourcesV1);
         expect(mockMyFetch).toHaveBeenNthCalledWith(2, getSourceItemsPath(configuredSourceId), { query: undefined });
+    });
+
+    it("rejects a contradictory remote directory without switching to the desktop catalog", async () => {
+        const bridge = createDesktopBridge([], {});
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        const valid = createSourceMetadataResponse();
+        mockMyFetch.mockResolvedValueOnce({
+            ...valid,
+            meta: { ...valid.meta, sourceCount: valid.meta.sourceCount + 1 },
+        });
+        await expect(fetchSourceMetadata()).rejects.toThrow("来源目录响应数据异常");
+        expect(bridge.listCrawlerSourceMetadata).not.toHaveBeenCalled();
+        mockMyFetch.mockResolvedValueOnce(valid);
+        await expect(fetchSourceMetadata()).resolves.toEqual(valid);
+    });
+
+    it("rejects internally consistent source detail for a different request", async () => {
+        const bridge = createDesktopBridge([], {});
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        mockMyFetch.mockResolvedValueOnce(createSourceMetadataItemResponse({ sourceId: "weibo" }));
+        await expect(fetchSourceMetadataItem("hackernews")).rejects.toThrow("来源详情响应数据异常");
+        expect(bridge.listCrawlerSourceMetadata).not.toHaveBeenCalled();
+        mockMyFetch.mockResolvedValueOnce(createSourceMetadataItemResponse({ sourceId: "v2ex" }));
+        await expect(fetchSourceMetadataItem("v2ex")).resolves.toMatchObject({
+            data: { id: "v2ex-share" },
+            meta: { sourceId: "v2ex", canonicalSourceId: "v2ex-share", redirected: true },
+        });
+    });
+
+    it("rejects an invalid IPC directory and retries without treating it as loaded", async () => {
+        const runtime = createRuntimeSourceMetadataItem({
+            id: dynamicSourceId,
+            name: "Desktop source",
+            interval: 300_000,
+        });
+        const bridge = createDesktopBridge([], {}, "", [runtime]);
+        bridge.listCrawlerSourceMetadata.mockResolvedValueOnce([null] as unknown as (typeof runtime)[]);
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        await expect(fetchSourceMetadata()).rejects.toThrow();
+        await expect(fetchSourceMetadata()).resolves.toMatchObject({
+            data: { sources: expect.arrayContaining([expect.objectContaining({ id: dynamicSourceId })]) },
+        });
+        expect(bridge.listCrawlerSourceMetadata).toHaveBeenCalledTimes(2);
     });
 
     it("uses local source metadata after a retryable server failure, but not a client error", async () => {
