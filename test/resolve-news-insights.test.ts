@@ -3,6 +3,7 @@ import type { SourceID, SourceResponse } from "@shared/types";
 import { it, vi, expect, describe } from "vitest";
 
 import { resolveNewsInsights } from "../server/utils/resolve-news-insights";
+import { classifyNewsInsightsEnvelope } from "../shared/news-insights-envelope";
 
 const NOW = Date.parse("2026-07-05T08:00:00.000Z");
 
@@ -50,6 +51,7 @@ describe("resolveNewsInsights", () => {
             partial: false,
             omittedSourceIds: [],
         });
+        expect(classifyNewsInsightsEnvelope(result)).toBe("complete");
         expect(result.errors).toEqual([]);
         expect(result.data.generatedAt).toBe(NOW);
         expect(result.data.itemCount).toBe(1);
@@ -94,6 +96,7 @@ describe("resolveNewsInsights", () => {
                 message: "Source collection failed.",
             },
         ]);
+        expect(classifyNewsInsightsEnvelope(result)).toBe("partial");
         expect(result.data.sourceCount).toBe(1);
         expect(onFetchError).toHaveBeenCalledWith(expect.any(Error), "weibo");
     });

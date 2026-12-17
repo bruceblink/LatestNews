@@ -9,6 +9,7 @@ type InsightsResponseOptions = {
     itemCount?: number;
     partial?: boolean;
     sourceCount?: number;
+    totalFailure?: boolean;
     sourceActivity?: Array<{ sourceId: string; sourceName?: string; itemCount: number }>;
     categoryShares?: Array<{
         categoryId: string;
@@ -946,12 +947,46 @@ test("preserves the prior result after a filtered request fails and supports ret
     await expect(page.getByRole("status").first()).toContainText("数据已更新");
 });
 
+test("rejects a contradictory fresh envelope, retains its cached predecessor and recovers", async ({ page }) => {
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: (_payload, index) => {
+            const body = createInsightsEnvelope({ headlines: [index === 0 ? firstHeadline : secondHeadline] });
+            if (index === 1) body.meta.resolvedSourceCount = 1;
+            return { body };
+        },
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(page.getByRole("alert")).toContainText("当前保留上次结果");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: secondHeadline, exact: true })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    expect(mocks.insightsRequests).toHaveLength(2);
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(page.getByRole("link", { name: secondHeadline, exact: true })).toBeVisible();
+    await expect(page.getByRole("status").first()).toContainText("数据已更新");
+});
+
+test("rejects malformed error lists on the initial request and supports retry", async ({ page }) => {
+    await installInsightsMocks(page, {
+        respondToInsights: (_payload, index) => ({
+            body: index === 0 ? { ...createInsightsEnvelope(), errors: [null] } : createInsightsEnvelope(),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("alert")).toContainText("洞察加载失败");
+    await expect(page.getByRole("status").first()).toContainText("更新失败");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toHaveCount(0);
+    await page.getByRole("alert").getByRole("button", { name: "重试" }).click();
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+});
+
 test("keeps the previous chart when every source times out", async ({ page }) => {
     await installInsightsMocks(page, {
         respondToInsights: (_payload, requestIndex) => {
-            const body = createInsightsEnvelope(requestIndex === 1 ? { partial: true, headlines: [] } : {});
-            if (requestIndex === 1) body.meta.resolvedSourceCount = 0;
-            return { body };
+            return { body: createInsightsEnvelope(requestIndex === 1 ? { totalFailure: true, headlines: [] } : {}) };
         },
     });
     await page.goto("/insights");
@@ -1322,10 +1357,9 @@ test("does not reuse a cached ranking after the local reading filter changes", a
 test("briefly reuses a usable partial insight without persisting total failures", async ({ page }) => {
     const mocks = await installInsightsMocks(page, {
         respondToInsights: (_payload, index) => {
-            const body = createInsightsEnvelope({ partial: true, headlines: index === 0 ? [firstHeadline] : [] });
-            body.meta.resolvedSourceCount = index === 0 ? 1 : 0;
-            body.meta.omittedSourceIds = index === 0 ? ["weibo"] : ["weibo", "hackernews"];
-            return { body };
+            return {
+                body: createInsightsEnvelope(index === 0 ? { partial: true } : { totalFailure: true, headlines: [] }),
+            };
         },
     });
     await page.goto("/insights");
@@ -1391,10 +1425,12 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
     const now = Date.now();
     const headlines = options.headlines ?? (options.itemCount === 0 ? [] : [firstHeadline]);
     const itemCount = options.itemCount ?? headlines.length;
+    const sourceCount = options.totalFailure ? 0 : (options.sourceCount ?? (options.partial ? 1 : 2));
+    const omittedSourceIds = options.totalFailure ? ["weibo", "hackernews"] : options.partial ? ["weibo"] : [];
     return {
         data: {
             generatedAt: options.generatedAt ?? now,
-            sourceCount: options.sourceCount ?? 2,
+            sourceCount,
             itemCount,
             hotRankings:
                 options.hotRankings ??
@@ -1414,10 +1450,10 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
         },
         meta: {
             generatedAt: options.generatedAt ?? now,
-            requestedSourceCount: 2,
-            resolvedSourceCount: 2,
-            partial: options.partial ?? false,
-            omittedSourceIds: [],
+            requestedSourceCount: sourceCount + omittedSourceIds.length,
+            resolvedSourceCount: sourceCount,
+            partial: omittedSourceIds.length > 0,
+            omittedSourceIds,
         },
         errors: [],
     };

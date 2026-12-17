@@ -25,6 +25,7 @@ import { resolveSourceBatchSelection } from "@shared/source-batch";
 import { getOrCreateInFlightRequest } from "@shared/in-flight-request";
 import { createSourceBatchResponse } from "@shared/source-batch-response";
 import { isDesktopCollectionMode } from "@shared/desktop-collection-mode";
+import { classifyNewsInsightsEnvelope } from "@shared/news-insights-envelope";
 import { createSourceMetadataResponse, createSourceMetadataItemResponse } from "@shared/source-metadata";
 import { filterSourceItems, parseSourceItemsSince, normalizeSourceItemsLimit } from "@shared/source-items";
 import { validateSourceHealthSummary, validateSourceHealthResponse } from "@shared/source-health-validation";
@@ -403,8 +404,10 @@ function createEmptyEntireSourcesEnvelope(sourceIds: SourceID[]): EntireSourcesR
 
 export async function fetchNewsInsights(payload: NewsInsightsPayload): Promise<NewsInsightsResponse> {
     const requestKey = getNewsInsightsRequestKey(payload);
-    return getOrCreateInFlightRequest(inFlightNewsInsights, requestKey, () =>
-        fetchDesktopPreferred(
+    return getOrCreateInFlightRequest(inFlightNewsInsights, requestKey, async () => {
+        // Validate after transport selection: a malformed successful response
+        // must not silently switch to a different desktop collection scope.
+        const response = await fetchDesktopPreferred(
             () => myFetch<NewsInsightsResponse>(sourceApi.insightsV1, { method: "POST", body: payload }),
             async (desktop) => {
                 // Load the shared aggregation code only when the desktop needs to compute locally.
@@ -414,11 +417,23 @@ export async function fetchNewsInsights(payload: NewsInsightsPayload): Promise<N
                 ]);
                 return {
                     ...local,
+                    // The batch helper carries the initial remote partial flag even
+                    // when the local collector resolved every requested source.
+                    // Insights reports completeness of the final source set.
+                    meta: { ...local.meta, partial: local.meta.omittedSourceIds.length > 0 },
                     data: createNewsInsights(local.data, { ...payload, generatedAt: local.meta.generatedAt }),
                 };
             }
-        )
-    );
+        );
+        const state = classifyNewsInsightsEnvelope(response);
+        if (!state) throw new Error("洞察响应数据异常，暂不可用。");
+        // A total failure must reject the query rather than replace usable
+        // in-memory data (the persisted cache also rejects this state).
+        if (state === "unavailable" || (state === "empty" && payload.sources.length > 0)) {
+            throw new Error("所有来源不可用，请重试。");
+        }
+        return response;
+    });
 }
 
 export async function fetchSourceHealthSummary(): Promise<SourceHealthSummary> {
