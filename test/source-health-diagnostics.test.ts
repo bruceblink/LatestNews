@@ -154,6 +154,12 @@ describe("source health diagnostics", () => {
         );
     });
 
+    it("keeps an unrepresentable snapshot time unknown instead of failing export or inventing a timestamp", () => {
+        const unknown = { ...summary, updatedAt: 8_640_000_000_000_001 };
+        expect(createSourceHealthDiagnosticFilename(unknown)).toBe("latestnews-source-health-unknown-time.txt");
+        expect(formatSourceHealthDiagnostics(unknown)).toContain("生成时间：未知");
+    });
+
     it("wraps diagnostics in a versioned API response envelope", () => {
         const response = createSourceHealthDiagnosticsResponse(summary, {
             formatTime: (time) => `time:${time}`,

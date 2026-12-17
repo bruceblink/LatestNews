@@ -144,8 +144,8 @@ async function installSourceMocks(
                     data: [],
                     meta: {
                         generatedAt: Date.now(),
-                        totalSourceCount: 1,
-                        healthyCount: 1,
+                        totalSourceCount: 0,
+                        healthyCount: 0,
                         failingCount: 0,
                         idleCount: 0,
                         cacheDegradedCount: 0,

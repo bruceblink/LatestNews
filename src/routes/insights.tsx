@@ -914,7 +914,7 @@ function SourceHealthPanel({
             <div className="insights-health-meta">
                 <span>全局快照{snapshotTime ? ` · ${snapshotTime}` : data ? " · 更新时间未知" : ""}</span>
                 {isFetching && <span role="status">更新中</span>}
-                {isError && <span className="is-warning">显示最近一次可用状态</span>}
+                {isError && data && <span className="is-warning">显示最近一次可用状态</span>}
             </div>
             <div className="insights-health-legend">
                 <span>

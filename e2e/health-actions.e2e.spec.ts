@@ -127,7 +127,91 @@ test("prevents duplicate manual health refreshes and restores the refresh button
     expect(mocks.healthRequests).toBe(2);
 });
 
-function installHealthMocks(page: Page, options: { deferFirstProbe?: boolean; deferManualRefresh?: boolean } = {}) {
+test("rejects a contradictory first health snapshot without showing false zero counts", async ({ page }) => {
+    const envelope = createSourceHealthSourcesResponse(sourceHealth);
+    await installHealthMocks(page, {
+        respondToHealth: () => ({ ...envelope, meta: { ...envelope.meta, healthyCount: 2 } }),
+    });
+    await page.goto("/health");
+    await expect(page.getByRole("alert").filter({ hasText: "加载健康统计失败" })).toContainText("来源健康统计数据异常");
+    await expect(page.locator(".health-summary-card")).toHaveCount(5);
+    await expect(page.locator(".health-summary-card").filter({ hasText: "总数据源" })).toContainText("--");
+    await expect(page.locator(".health-source-card")).toHaveCount(0);
+    await expect(page.getByText("来源数量未知", { exact: true })).toBeVisible();
+    await expect(page.getByText("显示 0 / 0 个", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "复制报告", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "导出诊断", exact: true })).toBeDisabled();
+});
+
+test("preserves the last valid health snapshot across a duplicate identity refresh and then recovers", async ({
+    page,
+}) => {
+    const envelope = createSourceHealthSourcesResponse(sourceHealth);
+    const recovered: SourceHealthSummary = {
+        ...sourceHealth,
+        healthy: 2,
+        failing: 0,
+        sources: [
+            {
+                ...sourceHealth.sources[0],
+                status: "healthy",
+                successCount: 2,
+                consecutiveFailures: 0,
+                lastErrorMessage: undefined,
+            },
+            sourceHealth.sources[1],
+        ],
+    };
+    await installHealthMocks(page, {
+        respondToHealth: (index) =>
+            index === 1
+                ? {
+                      ...envelope,
+                      data: [
+                          envelope.data[0],
+                          { ...envelope.data[1], id: envelope.data[0].id, name: "duplicate identity" },
+                      ],
+                  }
+                : index === 2
+                  ? createSourceHealthSourcesResponse(recovered)
+                  : envelope,
+    });
+    await page.goto("/health");
+    await expect(page.getByText("显示 2 / 2 个", { exact: true })).toBeVisible();
+    const refresh = page.getByRole("button", { name: "刷新统计", exact: true });
+    await refresh.click();
+    await expect(page.getByRole("alert").filter({ hasText: "加载健康统计失败" })).toContainText("保留上次有效统计");
+    await expect(page.getByRole("link", { name: "微博", exact: true })).toBeVisible();
+    await expect(page.getByText("duplicate identity", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".health-summary-card").filter({ hasText: /^异常/ })).toContainText("1");
+    await refresh.click();
+    await expect(page.locator(".health-load-error")).toHaveCount(0);
+    await expect(page.locator(".health-summary-card").filter({ hasText: /^正常/ })).toContainText("2");
+    await expect(page.locator(".health-summary-card").filter({ hasText: /^异常/ })).toContainText("0");
+});
+
+test("keeps valid health counts and supports diagnosis export when the snapshot time is unknown", async ({ page }) => {
+    const envelope = createSourceHealthSourcesResponse(sourceHealth);
+    await installHealthMocks(page, {
+        respondToHealth: () => ({ ...envelope, meta: { ...envelope.meta, generatedAt: 8_640_000_000_000_001 } }),
+    });
+    await page.goto("/health");
+    await expect(page.getByText("最近更新时间未知", { exact: true })).toBeVisible();
+    await expect(page.getByText("显示 2 / 2 个", { exact: true })).toBeVisible();
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "导出诊断", exact: true }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe("latestnews-source-health-unknown-time.txt");
+});
+
+function installHealthMocks(
+    page: Page,
+    options: {
+        deferFirstProbe?: boolean;
+        deferManualRefresh?: boolean;
+        respondToHealth?: (index: number) => unknown;
+    } = {}
+) {
     const probeRequests: URLSearchParams[] = [];
     let healthRequests = 0;
     let markFirstProbeStarted!: () => void;
@@ -158,7 +242,9 @@ function installHealthMocks(page: Page, options: { deferFirstProbe?: boolean; de
                 markManualRefreshStarted();
                 await manualRefreshGate;
             }
-            await route.fulfill({ json: createSourceHealthSourcesResponse(sourceHealth) });
+            await route.fulfill({
+                json: options.respondToHealth?.(healthRequests - 1) ?? createSourceHealthSourcesResponse(sourceHealth),
+            });
             return;
         }
         if (url.pathname.endsWith("/api/me")) {

@@ -1,7 +1,6 @@
 import type { SourceID, SourceResponse } from "@shared/types";
 import type { SourceHealthSummary } from "@shared/source-health-types";
 import type { DesktopCollectionMode } from "@shared/desktop-collection-mode";
-import type { SourceHealthSourcesResponse } from "@shared/source-health-api";
 import type { SourceMetadataResponse, SourceMetadataItemResponse } from "@shared/source-metadata";
 import type {
     SourceQuery,
@@ -28,6 +27,7 @@ import { createSourceBatchResponse } from "@shared/source-batch-response";
 import { isDesktopCollectionMode } from "@shared/desktop-collection-mode";
 import { createSourceMetadataResponse, createSourceMetadataItemResponse } from "@shared/source-metadata";
 import { filterSourceItems, parseSourceItemsSince, normalizeSourceItemsLimit } from "@shared/source-items";
+import { validateSourceHealthSummary, validateSourceHealthResponse } from "@shared/source-health-validation";
 import {
     validateSourceResponse,
     validateSourceItemsResponse,
@@ -421,27 +421,22 @@ export async function fetchNewsInsights(payload: NewsInsightsPayload): Promise<N
     );
 }
 
-export function fetchSourceHealthSummary(): Promise<SourceHealthSummary> {
-    return fetchDesktopPreferred(
-        async () => {
-            const { data, meta } = await myFetch<SourceHealthSourcesResponse>(sourceApi.sourceHealthV1);
-            return {
-                sources: data,
-                updatedAt: meta.generatedAt,
-                total: meta.totalSourceCount,
-                healthy: meta.healthyCount,
-                failing: meta.failingCount,
-                idle: meta.idleCount,
-                cacheDegraded: meta.cacheDegradedCount,
-                ...(meta.sampleScope ? { sampleScope: meta.sampleScope } : {}),
-                sampleWindowStartedAt: meta.sampleWindowStartedAt,
-            };
-        },
+export async function fetchSourceHealthSummary(): Promise<SourceHealthSummary> {
+    // Resolve transport first. A malformed successful payload is an application
+    // contract error, not a transport failure that may switch statistical scope.
+    const result = await fetchDesktopPreferred<{ kind: "remote" | "local"; value: unknown }>(
+        async () => ({ kind: "remote", value: await myFetch<unknown>(sourceApi.sourceHealthV1) }),
         async (bridge) => {
             if (!bridge.getCrawlerSourceHealthSummary) throw new Error("当前桌面版本不支持读取本地采集健康状态。");
-            return bridge.getCrawlerSourceHealthSummary();
+            return { kind: "local", value: await bridge.getCrawlerSourceHealthSummary() };
         }
     );
+    const summary =
+        result.kind === "remote"
+            ? validateSourceHealthResponse(result.value)
+            : validateSourceHealthSummary(result.value);
+    if (!summary) throw new Error("来源健康统计数据异常，暂不可用。");
+    return summary;
 }
 
 export function fetchSourceMetadata(): Promise<SourceMetadataResponse> {

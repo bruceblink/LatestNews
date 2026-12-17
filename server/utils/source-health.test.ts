@@ -1,6 +1,8 @@
 import type { SourceID } from "@shared/types";
 
 import { it, vi, expect, describe } from "vitest";
+import { createSourceHealthSourcesResponse } from "@shared/source-health-api";
+import { validateSourceHealthSummary, validateSourceHealthResponse } from "@shared/source-health-validation";
 
 vi.mock("../database/source-health-events", () => ({ getSourceHealthEventsTable: async () => undefined }));
 
@@ -116,5 +118,12 @@ describe("source health cache degradation", () => {
         });
         expect(getSourceHealthSummary().sampleWindowStartedAt).toBeDefined();
         expect(getSourceHealthSummary().sampleScope).toBe("instance");
+    });
+    it("emits a complete health snapshot accepted by both local and HTTP consumer contracts", () => {
+        const summary = getSourceHealthSummary();
+        expect(summary.sources.length).toBeGreaterThan(0);
+        expect(validateSourceHealthSummary(summary)).toEqual(summary);
+        const response = createSourceHealthSourcesResponse(summary);
+        expect(validateSourceHealthResponse(response)).toEqual({ ...summary, sources: response.data });
     });
 });

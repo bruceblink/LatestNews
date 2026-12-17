@@ -14,6 +14,7 @@ import { APP_TITLE } from "~/utils/app-title";
 import { useQuery } from "@tanstack/react-query";
 import { useRelativeTime } from "~/hooks/useRelativeTime";
 import { sourceHealthCacheKey } from "@shared/source-api";
+import { articleMilliseconds } from "@shared/article-time";
 import { useRef, useMemo, useState, useEffect } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { fetchSource, fetchSourceHealthSummary } from "~/services/source.service";
@@ -178,6 +179,7 @@ function HealthPage() {
         return rankSourcesForHealthReview(matchedSources);
     }, [data?.sources, keyword, statusFilter, adapterKindFilter]);
 
+    const updatedAt = articleMilliseconds(data?.updatedAt);
     const hasActiveFilters = hasSourceHealthFilters({
         keyword,
         status: statusFilter,
@@ -233,7 +235,9 @@ function HealthPage() {
                     </button>
                     <span className="rounded-full bg-base/70 px-3 py-1">
                         {data
-                            ? `最近更新 ${new Date(data.updatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                            ? updatedAt === null
+                                ? "最近更新时间未知"
+                                : `最近更新 ${new Date(updatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
                             : "等待数据"}
                     </span>
                     <button
@@ -253,11 +257,11 @@ function HealthPage() {
                 <p className="text-xs op-65">当前运行实例的采样统计，不代表持久累计或跨实例统计。</p>
             )}
             <div className="health-summary-grid grid grid-cols-2 gap-3 md:grid-cols-5">
-                <SummaryCard label="总数据源" value={data?.total ?? 0} tone="neutral" />
-                <SummaryCard label="正常" value={data?.healthy ?? 0} tone="green" />
-                <SummaryCard label="异常" value={data?.failing ?? 0} tone="red" />
-                <SummaryCard label="未采样" value={data?.idle ?? 0} tone="slate" />
-                <SummaryCard label="缓存降级" value={data?.cacheDegraded ?? 0} tone="amber" />
+                <SummaryCard label="总数据源" value={data?.total} tone="neutral" />
+                <SummaryCard label="正常" value={data?.healthy} tone="green" />
+                <SummaryCard label="异常" value={data?.failing} tone="red" />
+                <SummaryCard label="未采样" value={data?.idle} tone="slate" />
+                <SummaryCard label="缓存降级" value={data?.cacheDegraded} tone="amber" />
             </div>
 
             <div className="flex flex-col gap-3 rounded-2xl bg-base/60 p-4 shadow shadow-primary/5 md:flex-row md:items-center md:justify-between">
@@ -311,7 +315,7 @@ function HealthPage() {
                 </div>
                 <div className="flex flex-col gap-2 md:flex-row md:items-center">
                     <span className="rounded-full bg-neutral-500/8 px-3 py-1.5 text-xs op-70">
-                        显示 {filteredSources.length} / {data?.sources.length ?? 0} 个
+                        {data ? `显示 ${filteredSources.length} / ${data.sources.length} 个` : "来源数量未知"}
                     </span>
                     {hasActiveFilters && (
                         <button
@@ -350,6 +354,7 @@ function HealthPage() {
                     role="alert"
                 >
                     加载健康统计失败{error instanceof Error ? `：${error.message}` : ""}
+                    {data && " 当前保留上次有效统计。"}
                 </div>
             )}
 
@@ -428,7 +433,7 @@ function SummaryCard({
     tone,
 }: {
     label: string;
-    value: number;
+    value: number | undefined;
     tone: "neutral" | "green" | "red" | "slate" | "amber";
 }) {
     const toneClass = {
@@ -442,7 +447,7 @@ function SummaryCard({
     return (
         <div className={clsx("health-summary-card rounded-2xl p-4 shadow shadow-primary/5", toneClass[tone])}>
             <div className="text-sm op-75">{label}</div>
-            <div className="mt-2 text-3xl font-bold">{value}</div>
+            <div className="mt-2 text-3xl font-bold">{value ?? "--"}</div>
         </div>
     );
 }
