@@ -23,12 +23,7 @@ type InsightsResponseOptions = {
     publicationTimes?: unknown[];
     generatedAt?: number;
     updateFrequency?: Array<{ startAt: number; endAt: number; itemCount: number; sourceCount: number }>;
-    keywordTrends?: Array<{
-        term: string;
-        totalCount: number;
-        sourceCount: number;
-        buckets: NonNullable<InsightsResponseOptions["updateFrequency"]>;
-    }>;
+    keywordTrends?: unknown;
 };
 
 type MockOptions = {
@@ -267,31 +262,195 @@ test("does not display misleading counts from overlapping cached trend buckets",
     expect(mocks.insightsRequests).toHaveLength(1);
 });
 
+const keywordGeneratedAt = Date.UTC(2026, 11, 17, 2);
+function keywordFixture(term: string, count = 2, sourceCount = 1, window: "24h" | "7d" = "24h") {
+    const width = window === "24h" ? 4 * 3_600_000 : 24 * 3_600_000;
+    const length = window === "24h" ? 7 : 8;
+    const offset = 8 * 3_600_000;
+    const lastStart = Math.floor((keywordGeneratedAt + offset) / width) * width - offset;
+    const buckets = Array.from({ length }, (_, i) => ({
+        startAt: lastStart - (length - 1 - i) * width,
+        endAt: lastStart - (length - 2 - i) * width,
+        itemCount: i === length - 1 ? count : 0,
+        sourceCount: i === length - 1 ? sourceCount : 0,
+    }));
+    return { term, totalCount: count, sourceCount, buckets };
+}
+
+function keywordEnvelope(keywordTrends: unknown, window: "24h" | "7d" = "24h") {
+    return createInsightsEnvelope({
+        generatedAt: keywordGeneratedAt,
+        itemCount: 3,
+        updateFrequency: keywordFixture("frequency", 2, 1, window).buckets,
+        keywordTrends,
+    });
+}
+
+async function openKeywordPanel(page: Page) {
+    await page.getByText("补充统计", { exact: true }).click();
+    return page.locator(".insights-keyword-matrix");
+}
+
 test("isolates an invalid keyword series while preserving valid series", async ({ page }) => {
-    const now = Date.now();
-    const bucket = { startAt: now - 3_600_000, endAt: now, itemCount: 2, sourceCount: 1 };
+    const validTrend = keywordFixture("valid-keyword");
     await installInsightsMocks(page, {
         respondToInsights: () => ({
-            body: createInsightsEnvelope({
-                keywordTrends: [
-                    { term: "valid-keyword", totalCount: 2, sourceCount: 1, buckets: [bucket] },
-                    { term: "invalid-keyword", totalCount: 9, sourceCount: 1, buckets: [bucket] },
-                ],
-            }),
+            body: keywordEnvelope([validTrend, { ...keywordFixture("invalid-keyword"), totalCount: 9 }]),
         }),
     });
     await page.goto("/insights");
-    await page.getByText("补充统计", { exact: true }).click();
-    const valid = page
+    const panel = await openKeywordPanel(page);
+    const valid = panel
         .locator(".insights-keyword-cell")
         .filter({ hasText: "valid-keyword" })
         .filter({ hasNotText: "invalid-keyword" });
-    const invalid = page.locator(".insights-keyword-cell").filter({ hasText: "invalid-keyword" });
+    const invalid = panel.locator(".insights-keyword-cell").filter({ hasText: "invalid-keyword" });
     await expect(valid.getByRole("img")).toBeVisible();
     await expect(valid).toContainText("2 次");
     await expect(invalid.getByText("趋势数据异常", { exact: true })).toBeVisible();
     await expect(invalid.getByRole("img")).toHaveCount(0);
     await expect(invalid).not.toContainText("9 次");
+});
+
+test("rejects a non-array keyword collection without crashing the insights workspace", async ({ page }) => {
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({ body: keywordEnvelope({ term: "not-a-list" }) }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    const panel = await openKeywordPanel(page);
+    await expect(panel.getByText("关键词趋势异常，暂不可用", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("img")).toHaveCount(0);
+});
+
+test("isolates malformed terms and duplicates beyond the keyword display limit", async ({ page }) => {
+    const duplicate = keywordFixture("duplicate-term");
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: keywordEnvelope([
+                duplicate,
+                null,
+                { ...keywordFixture("object-term"), term: { bad: true } },
+                keywordFixture("valid-one"),
+                keywordFixture("valid-two"),
+                keywordFixture("valid-three"),
+                { ...duplicate, totalCount: 9 },
+            ]),
+        }),
+    });
+    await page.goto("/insights");
+    const panel = await openKeywordPanel(page);
+    await expect(panel.locator(".insights-keyword-cell")).toHaveCount(6);
+    await expect(panel.getByText("趋势数据异常", { exact: true })).toHaveCount(3);
+    await expect(panel.getByText("duplicate-term", { exact: true })).toHaveCount(0);
+    await expect(panel.getByRole("img")).toHaveCount(3);
+    await expect(panel.getByText("valid-one", { exact: true })).toBeVisible();
+    await expect(panel.getByText("valid-three", { exact: true })).toBeVisible();
+});
+
+test("isolates wrong window and excessive per-bucket counts but keeps overlapping valid terms", async ({ page }) => {
+    await installInsightsMocks(page, {
+        respondToInsights: () => ({
+            body: keywordEnvelope([
+                keywordFixture("wrong-window", 2, 1, "7d"),
+                keywordFixture("too-many-in-bucket", 3),
+                keywordFixture("too-many-sources", 2, 2),
+                keywordFixture("overlap-first"),
+                keywordFixture("overlap-second"),
+            ]),
+        }),
+    });
+    await page.goto("/insights");
+    const panel = await openKeywordPanel(page);
+    await expect(panel.getByText("趋势数据异常", { exact: true })).toHaveCount(3);
+    await expect(panel.getByRole("img")).toHaveCount(2);
+    await expect(panel.getByText("overlap-first", { exact: true })).toBeVisible();
+    await expect(panel.getByText("overlap-second", { exact: true })).toBeVisible();
+});
+
+test("isolates schema-valid cached keywords and restores valid terms on refresh", async ({ page }) => {
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: (payload, index) => ({
+            body: keywordEnvelope(
+                [keywordFixture(index === 0 ? "cached-keyword" : "refreshed-keyword", 2, 1, payload.trendWindow)],
+                payload.trendWindow
+            ),
+        }),
+    });
+    await page.goto("/insights");
+    await expect(page.getByRole("link", { name: firstHeadline, exact: true })).toBeVisible();
+    await expect
+        .poll(() => page.evaluate(() => Boolean(localStorage.getItem("latestnews:news-reload-cache:v1"))))
+        .toBe(true);
+    const changed = await page.evaluate(() => {
+        const key = "latestnews:news-reload-cache:v1";
+        const snapshots = JSON.parse(localStorage.getItem(key) ?? "[]");
+        for (const snapshot of snapshots) {
+            const trends = snapshot.data?.data?.keywordTrends;
+            if (!Array.isArray(trends) || !trends.length) continue;
+            trends.push({ ...trends[0] });
+            localStorage.setItem(key, JSON.stringify(snapshots));
+            return true;
+        }
+        return false;
+    });
+    expect(changed).toBe(true);
+    await page.reload();
+    await expect(page.locator(".insights-page-status").first()).toContainText("本地缓存");
+    const panel = await openKeywordPanel(page);
+    await expect(panel.getByText("趋势数据异常", { exact: true })).toHaveCount(2);
+    await expect(panel.getByRole("img")).toHaveCount(0);
+    expect(mocks.insightsRequests).toHaveLength(1);
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(panel.getByText("refreshed-keyword", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("img")).toHaveCount(1);
+    expect(mocks.insightsRequests).toHaveLength(2);
+});
+
+test("validates cached keyword grids against the displayed window while a new window loads", async ({ page }) => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const mocks = await installInsightsMocks(page, {
+        respondToInsights: async (payload, index) => {
+            if (index === 1) {
+                started.resolve();
+                await release.promise;
+                return { status: 503, body: { message: "unavailable" } };
+            }
+            return {
+                body: keywordEnvelope(
+                    [
+                        keywordFixture(
+                            payload.trendWindow === "24h" ? "day-term" : "week-term",
+                            2,
+                            1,
+                            payload.trendWindow
+                        ),
+                    ],
+                    payload.trendWindow
+                ),
+            };
+        },
+    });
+    await page.goto("/insights");
+    const panel = await openKeywordPanel(page);
+    await expect(panel.getByText("day-term", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("img")).toHaveCount(1);
+    try {
+        await getInsightFilter(page, "时间范围").selectOption("7d");
+        await started.promise;
+        await expect(panel.getByText("day-term", { exact: true })).toBeVisible();
+        await expect(panel.getByRole("img")).toHaveCount(1);
+    } finally {
+        release.resolve();
+    }
+    await expect(page.locator(".insights-page-status").first()).toContainText("更新失败");
+    await expect(panel.getByText("day-term", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("img")).toHaveCount(1);
+    await page.getByRole("button", { name: "查询", exact: true }).filter({ visible: true }).click();
+    await expect(panel.getByText("week-term", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("img")).toHaveCount(1);
+    expect(mocks.insightsRequests.map((request) => request.trendWindow)).toEqual(["24h", "7d", "7d"]);
 });
 
 test("isolates an invalid category ratio and recovers after refreshing valid counts", async ({ page }) => {
@@ -1206,7 +1365,7 @@ function createInsightsEnvelope(options: InsightsResponseOptions = {}) {
             updateFrequency: options.updateFrequency ?? [
                 { startAt: now - 3_600_000, endAt: now, itemCount: 1, sourceCount: 1 },
             ],
-            keywordTrends: options.keywordTrends ?? [],
+            keywordTrends: options.keywordTrends === undefined ? [] : options.keywordTrends,
         },
         meta: {
             generatedAt: options.generatedAt ?? now,

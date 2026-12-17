@@ -5,7 +5,7 @@ import type { UnifiedFeedScope } from "@shared/unified-feed";
 import type { ReadingStateItemInput } from "@shared/reading-state";
 import type { DisplayHotNews } from "@shared/insight-hot-rankings";
 import type { SourceHealthSummary } from "@shared/source-health-types";
-import type { TopicEvent, KeywordTrend, InsightTimeBucket, InsightTrendWindow } from "@shared/news-insights";
+import type { TopicEvent, InsightTimeBucket, InsightTrendWindow } from "@shared/news-insights";
 
 import clsx from "clsx";
 import { useTitle } from "react-use";
@@ -28,8 +28,9 @@ import { useSourceHealthSummary } from "~/hooks/useSourceHealth";
 import { validateHotRankings } from "@shared/insight-hot-rankings";
 import { useReloadCachedQuery } from "~/hooks/useReloadCachedQuery";
 import { useRelativePublicationTime } from "~/hooks/useRelativeTime";
+import { validateKeywordTrends } from "@shared/insight-keyword-trends";
+import { validateInsightTimeBuckets } from "@shared/insight-time-series";
 import { validateCategoryShares, validateSourceActivity } from "@shared/insight-aggregate";
-import { validateKeywordTrend, validateInsightTimeBuckets } from "@shared/insight-time-series";
 type InsightScope = UnifiedFeedScope;
 type SourceFilter = SourceID | "all";
 type InsightFilters = {
@@ -448,7 +449,14 @@ function InsightsPage() {
                                                 <span className="i-ph:caret-down-duotone" aria-hidden="true" />
                                             </summary>
                                             <div className="insights-supplemental-grid">
-                                                <KeywordTrendMatrix items={insights?.keywordTrends ?? []} />
+                                                <KeywordTrendMatrix
+                                                    items={insights ? insights.keywordTrends : []}
+                                                    itemCount={insights ? insights.itemCount : 0}
+                                                    sourceCount={insights ? insights.sourceCount : 0}
+                                                    generatedAt={insights?.generatedAt}
+                                                    trendWindow={displayedFilters.trendWindow}
+                                                    updateFrequency={insights?.updateFrequency}
+                                                />
                                                 <CategorySharePanel
                                                     items={insights ? insights.categoryShares : []}
                                                     itemCount={insights ? insights.itemCount : 0}
@@ -962,8 +970,23 @@ function SourceHealthPanel({
     );
 }
 
-function KeywordTrendMatrix({ items }: { items: KeywordTrend[] }) {
-    const topItems = items.slice(0, 6);
+function KeywordTrendMatrix({
+    items,
+    itemCount,
+    sourceCount,
+    generatedAt,
+    trendWindow,
+    updateFrequency,
+}: {
+    items: unknown;
+    itemCount: unknown;
+    sourceCount: unknown;
+    generatedAt: unknown;
+    trendWindow: InsightTrendWindow;
+    updateFrequency: unknown;
+}) {
+    const rows = validateKeywordTrends(items, { itemCount, sourceCount, generatedAt, trendWindow }, updateFrequency);
+    const topItems = rows?.slice(0, 6) ?? [];
     return (
         <article className="insights-panel insights-keyword-matrix">
             <div className="insights-panel-header">
@@ -971,29 +994,31 @@ function KeywordTrendMatrix({ items }: { items: KeywordTrend[] }) {
                 <span className="insights-panel-subtitle">按当前时间范围</span>
             </div>
             <div className="insights-keyword-grid">
-                {topItems.length ? (
-                    topItems.map((item) => {
-                        const series = validateKeywordTrend(item);
-                        return (
-                            <div key={item.term} className="insights-keyword-cell">
-                                <strong>{item.term}</strong>
-                                {series ? (
-                                    <>
-                                        <Sparkline
-                                            values={series.buckets.map((bucket) => bucket.itemCount)}
-                                            maxCount={series.maxCount}
-                                            label={`${item.term}：${series.buckets.map((bucket) => bucket.itemCount).join("、")}`}
-                                        />
-                                        <span>
-                                            {series.totalCount} 次 · {series.sourceCount} 个来源
-                                        </span>
-                                    </>
-                                ) : (
-                                    <span>趋势数据异常</span>
-                                )}
-                            </div>
-                        );
-                    })
+                {!rows ? (
+                    <PanelEmpty label="关键词趋势异常，暂不可用" />
+                ) : topItems.length ? (
+                    topItems.map(({ term, series }, index) => (
+                        <div
+                            key={term === undefined ? `invalid:${index}` : `term:${term}`}
+                            className="insights-keyword-cell"
+                        >
+                            {term !== undefined && <strong>{term}</strong>}
+                            {series ? (
+                                <>
+                                    <Sparkline
+                                        values={series.buckets.map((bucket) => bucket.itemCount)}
+                                        maxCount={series.maxCount}
+                                        label={`${term}：${series.buckets.map((bucket) => bucket.itemCount).join("、")}`}
+                                    />
+                                    <span>
+                                        {series.totalCount} 次 · {series.sourceCount} 个来源
+                                    </span>
+                                </>
+                            ) : (
+                                <span>趋势数据异常</span>
+                            )}
+                        </div>
+                    ))
                 ) : (
                     <PanelEmpty label="暂无关键词趋势" />
                 )}
