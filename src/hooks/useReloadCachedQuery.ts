@@ -41,7 +41,7 @@ export function useReloadCachedQuery<T>({ kind, queryFn, enabled = true, persist
             const existing = client.getQueryState(key);
             let savedAt: number | undefined;
             if (candidate && existing?.data === undefined && (!existing || existing.fetchStatus === "idle")) {
-                const snapshot = readReloadSnapshot<T>(candidate, (data) => projectNewsReloadData(kind, data));
+                const snapshot = readReloadSnapshot<T>(candidate, (data) => projectNewsReloadData(kind, data, key));
                 if (snapshot) {
                     client.setQueryData(key, snapshot.data, { updatedAt: snapshot.savedAt });
                     savedAt = snapshot.savedAt;
@@ -68,7 +68,7 @@ export function useReloadCachedQuery<T>({ kind, queryFn, enabled = true, persist
                 // Manual refetch can run before asynchronous restoration ends.
                 const target = digest ?? (await digestReloadKey(scope, kind, key));
                 if (target && generation === getBrowserNewsCacheGeneration())
-                    writeReloadSnapshot(target, response, (data) => projectNewsReloadData(kind, data));
+                    writeReloadSnapshot(target, response, (data) => projectNewsReloadData(kind, data, key));
             }
             return response;
         },
@@ -84,7 +84,7 @@ export function useReloadCachedQuery<T>({ kind, queryFn, enabled = true, persist
             if (!scope) return;
             const target = digest ?? (await digestReloadKey(scope, kind, key));
             if (target && generation === getBrowserNewsCacheGeneration())
-                writeReloadSnapshot(target, response, (data) => projectNewsReloadData(kind, data));
+                writeReloadSnapshot(target, response, (data) => projectNewsReloadData(kind, data, key));
         },
     };
 }

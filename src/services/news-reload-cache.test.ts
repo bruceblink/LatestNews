@@ -4,6 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { projectNewsReloadData } from "./news-reload-schema";
 import { createNewsInsights } from "../../shared/news-insights";
 import { getUnifiedFeedCacheKey, getNewsInsightsCacheKey } from "../../shared/source-api";
+import { createSourceMetadataResponse, createSourceMetadataItemResponse } from "../../shared/source-metadata";
 import {
     digestReloadKey,
     readReloadSnapshot,
@@ -209,6 +210,44 @@ describe("browser reload cache", () => {
             expect(readReloadSnapshot(key, projectInsights, storage, now + 2)).toBeUndefined();
             storage.setItem(NEWS_RELOAD_STORAGE_KEY, validStorage);
         }
+    });
+
+    it("does not admit a contradictory source directory into reload storage", async () => {
+        const storage = memoryStorage();
+        const key = (await digestReloadKey(scope, "metadata", ["source-metadata"]))!;
+        const valid = createSourceMetadataResponse({ generatedAt: now });
+        const projectMetadata = (value: unknown) => projectNewsReloadData("metadata", value);
+        expect(writeReloadSnapshot(key, valid, projectMetadata, storage, now)).toBe(true);
+        for (const malformed of [
+            { ...valid, meta: { ...valid.meta, sourceCount: valid.meta.sourceCount + 1 } },
+            {
+                ...valid,
+                data: { ...valid.data, sources: [valid.data.sources[0], valid.data.sources[0]] },
+                meta: { ...valid.meta, sourceCount: 2 },
+            },
+            {
+                ...valid,
+                data: { ...valid.data, columns: [{ id: "tech", name: "科技", sourceIds: ["not-in-directory"] }] },
+                meta: { ...valid.meta, columnCount: 1 },
+            },
+        ]) {
+            expect(projectMetadata(malformed)).toBeUndefined();
+            expect(writeReloadSnapshot(key, malformed, projectMetadata, storage, now + 1)).toBe(false);
+            expect(readReloadSnapshot(key, projectMetadata, storage, now + 2)?.savedAt).toBe(now);
+        }
+    });
+    it("does not admit internally inconsistent metadata detail", () => {
+        const valid = createSourceMetadataItemResponse({ sourceId: "hackernews", generatedAt: now })!;
+        expect(projectNewsReloadData("metadata-item", valid)).toBeDefined();
+        expect(projectNewsReloadData("metadata-item", valid, ["source-metadata-item", "hackernews", 0])).toBeDefined();
+        expect(projectNewsReloadData("metadata-item", valid, ["source-metadata-item", "weibo", 0])).toBeUndefined();
+        expect(projectNewsReloadData("metadata-item", valid, ["other", "hackernews"])).toBeUndefined();
+        expect(
+            projectNewsReloadData("metadata-item", {
+                ...valid,
+                meta: { ...valid.meta, canonicalSourceId: "weibo", redirected: true },
+            })
+        ).toBeUndefined();
     });
 
     it("persists a resolved empty insight, including one produced by hiding all articles", async () => {

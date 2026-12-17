@@ -51,7 +51,14 @@ test("keeps history visible during a slow feed refresh and restores omitted sour
             },
         });
     });
-    await page.route("**/api/v1/sources", (route) => route.fulfill({ json: { data: { sources: [] } } }));
+    await page.route("**/api/v1/sources", (route) =>
+        route.fulfill({
+            json: {
+                data: { sources: [], columns: [] },
+                meta: { generatedAt: Date.now(), sourceCount: 0, redirectCount: 0, disabledCount: 0, columnCount: 0 },
+            },
+        })
+    );
     await page.goto("/feed?scope=hottest&since=all");
 
     const oldArticle = page.getByRole("link", { name: title });
@@ -86,7 +93,14 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
     let batchCalls = 0;
     const cutoffs: number[] = [];
     const title = "Recent rolling Feed snapshot";
-    await page.route("**/api/v1/sources", (route) => route.fulfill({ json: { data: { sources: [] } } }));
+    await page.route("**/api/v1/sources", (route) =>
+        route.fulfill({
+            json: {
+                data: { sources: [], columns: [] },
+                meta: { generatedAt: Date.now(), sourceCount: 0, redirectCount: 0, disabledCount: 0, columnCount: 0 },
+            },
+        })
+    );
     await page.route("**/api/v1/sources/batch", async (route) => {
         batchCalls++;
         const payload = route.request().postDataJSON() as { since: number; sources: string[] };
@@ -135,7 +149,14 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
 test("rejects malformed remote refresh and preserves the previous Feed and offline snapshot", async ({ page }) => {
     const title = "Validated previous headline";
     let batchCalls = 0;
-    await page.route("**/api/v1/sources", (route) => route.fulfill({ json: { data: { sources: [] } } }));
+    await page.route("**/api/v1/sources", (route) =>
+        route.fulfill({
+            json: {
+                data: { sources: [], columns: [] },
+                meta: { generatedAt: Date.now(), sourceCount: 0, redirectCount: 0, disabledCount: 0, columnCount: 0 },
+            },
+        })
+    );
     await page.route("**/api/v1/sources/batch", async (route) => {
         const now = Date.now();
         if (++batchCalls > 1) {

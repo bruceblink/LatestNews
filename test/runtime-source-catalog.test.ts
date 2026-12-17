@@ -7,6 +7,7 @@ import { resolveSourceBatchSelection } from "../shared/source-batch";
 import { createSourceMetadataResponse } from "../shared/source-metadata";
 import {
     clearRuntimeSourceCatalog,
+    parseRuntimeSourceCatalog,
     registerRuntimeSourceCatalog,
     createRuntimeSourceMetadataItem,
 } from "../shared/runtime-source-catalog";
@@ -87,6 +88,29 @@ describe("runtime source catalog", () => {
             registerRuntimeSourceCatalog([{ ...item, id: "ext.org.latestnews.catalog-test..latest" }])
         ).toThrow("Invalid runtime source metadata");
         expect(Object.hasOwn(dataSources, sourceId)).toBe(false);
+    });
+
+    it.each([null, 42, {}, { id: 42 }, { id: "" }])(
+        "rejects invalid directory rows without deleting prior registrations (%j)",
+        (candidate) => {
+            const item = createRuntimeSourceMetadataItem({ id: sourceId, name: "Runtime Example", interval: 300_000 });
+            registerRuntimeSourceCatalog([item]);
+            expect(() => registerRuntimeSourceCatalog([candidate])).toThrow();
+            expect(dataSources[sourceId]?.name).toBe("Runtime Example");
+        }
+    );
+
+    it("allows a genuine empty directory and continues to ignore known legacy provider IDs", () => {
+        const legacy = createRuntimeSourceMetadataItem({ id: "hackernews", name: "Legacy", interval: 300_000 });
+        expect(registerRuntimeSourceCatalog([legacy])).toEqual([]);
+        expect(registerRuntimeSourceCatalog([])).toEqual([]);
+        expect(dataSources.hackernews).toBeDefined();
+    });
+
+    it("rejects non-runtime rows in IPC and persisted runtime-only snapshots", () => {
+        const legacy = createRuntimeSourceMetadataItem({ id: "hackernews", name: "Legacy", interval: 300_000 });
+        expect(() => parseRuntimeSourceCatalog([legacy], true)).toThrow("Unexpected non-runtime source");
+        expect(parseRuntimeSourceCatalog([], true)).toEqual([]);
     });
 
     it("keeps the previous catalog when a replacement collides with an application ID", () => {

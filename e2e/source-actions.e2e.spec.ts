@@ -65,6 +65,21 @@ test("shows metadata service errors separately from a missing source and allows 
     expect(pageErrors).toEqual([]);
 });
 
+test("rejects source detail whose identity differs from its response metadata and retries", async ({ page }) => {
+    let attempts = 0;
+    await installSourceMocks(page, {
+        onMetadata: () => ({
+            data: ++attempts === 1 ? { ...sourceMetadata, id: "weibo", name: "Wrong source" } : sourceMetadata,
+        }),
+    });
+    await page.goto("/source/hackernews");
+    await expect(page.getByRole("alert")).toContainText("无法加载来源详情");
+    await expect(page.getByRole("heading", { name: "Wrong source", level: 1 })).toHaveCount(0);
+    await page.getByRole("button", { name: "重试", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Hacker News", level: 1 })).toBeVisible();
+    expect(attempts).toBe(2);
+});
+
 test("restores the source detail without an items request and persists manual refresh", async ({ page }) => {
     let itemCalls = 0;
     let metadataCalls = 0;
@@ -88,6 +103,40 @@ test("restores the source detail without an items request and persists manual re
     await page.reload();
     await expect(page.getByText("Refreshed source item", { exact: true })).toBeVisible();
     expect(itemCalls).toBe(2);
+});
+
+test("does not restore a self-consistent metadata detail stored under a different source cache key", async ({
+    page,
+}) => {
+    let metadataCalls = 0;
+    await installSourceMocks(page, {
+        onMetadata: () => {
+            metadataCalls++;
+            return { data: sourceMetadata };
+        },
+    });
+    await page.goto("/source/hackernews");
+    await expect(page.getByText(fixtureItem.title, { exact: true })).toBeVisible();
+    const changed = await page.evaluate(() => {
+        const key = "latestnews:news-reload-cache:v1";
+        const snapshots = JSON.parse(localStorage.getItem(key)!);
+        const row = snapshots.find(
+            (entry: { data?: { meta?: { canonicalSourceId?: string } } }) =>
+                entry.data?.meta?.canonicalSourceId === "hackernews"
+        );
+        if (!row) return false;
+        row.data.data.id = "weibo";
+        row.data.data.name = "Wrong cached source";
+        row.data.meta.sourceId = "weibo";
+        row.data.meta.canonicalSourceId = "weibo";
+        localStorage.setItem(key, JSON.stringify(snapshots));
+        return true;
+    });
+    expect(changed).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Hacker News", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Wrong cached source", level: 1 })).toHaveCount(0);
+    expect(metadataCalls).toBe(2);
 });
 
 test("refreshes relative publication labels without inventing missing times", async ({ page }) => {
@@ -157,7 +206,18 @@ async function installSourceMocks(
         }
 
         if (pathname.endsWith("/v1/sources")) {
-            await route.fulfill({ json: { data: { sources: [sourceMetadata], columns: [] }, meta: {} } });
+            await route.fulfill({
+                json: {
+                    data: { sources: [sourceMetadata], columns: [] },
+                    meta: {
+                        generatedAt: Date.now(),
+                        sourceCount: 1,
+                        redirectCount: 0,
+                        disabledCount: 0,
+                        columnCount: 0,
+                    },
+                },
+            });
             return;
         }
 

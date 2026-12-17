@@ -1406,7 +1406,12 @@ test("shows an expired insight immediately while a slow revalidation runs, witho
     const releaseCatalog = Promise.withResolvers<void>();
     await page.route("**/api/v1/sources", async (route) => {
         await releaseCatalog.promise;
-        await route.fulfill({ json: { data: { sources: [] } } });
+        await route.fulfill({
+            json: {
+                data: { sources: [], columns: [] },
+                meta: { generatedAt: Date.now(), sourceCount: 0, redirectCount: 0, disabledCount: 0, columnCount: 0 },
+            },
+        });
     });
     try {
         await page.reload({ waitUntil: "domcontentloaded" });
