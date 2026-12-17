@@ -134,6 +134,19 @@ async function installApiMocks(page: Page, options: ApiMockOptions = {}) {
                                 sources: ["hackernews"],
                                 sourceNames: ["Hacker News"],
                                 keywords: ["开源"],
+                                itemCount: 1,
+                                signals: {
+                                    sourceCoverage: 1,
+                                    duplicateCount: 1,
+                                    recencyScore: 1,
+                                    sourceWeight: 1,
+                                    categoryWeight: 1,
+                                    readPenalty: 0,
+                                    categoryDistribution: [
+                                        { categoryId: "tech", categoryName: "科技", itemCount: 1, sourceCount: 1 },
+                                    ],
+                                    rankingReason: "Static test fixture.",
+                                },
                             },
                         ],
                         topicEvents: [],
@@ -639,6 +652,7 @@ test("opens the reading insights workspace as the application home", async ({ pa
 
     await expect(page).toHaveURL(/\/insights$/);
     await expect(page.getByRole("heading", { name: "阅读洞察", level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: "开源工具更新与开发者社区动态", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "阅读洞察", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "洞察", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "阅读历史", exact: true })).toBeVisible();

@@ -3,14 +3,9 @@ import "~/styles/insights.css";
 import type { SourceID } from "@shared/types";
 import type { UnifiedFeedScope } from "@shared/unified-feed";
 import type { ReadingStateItemInput } from "@shared/reading-state";
+import type { DisplayHotNews } from "@shared/insight-hot-rankings";
 import type { SourceHealthSummary } from "@shared/source-health-types";
-import type {
-    TopicEvent,
-    HotNewsItem,
-    KeywordTrend,
-    InsightTimeBucket,
-    InsightTrendWindow,
-} from "@shared/news-insights";
+import type { TopicEvent, KeywordTrend, InsightTimeBucket, InsightTrendWindow } from "@shared/news-insights";
 
 import clsx from "clsx";
 import { useTitle } from "react-use";
@@ -30,6 +25,7 @@ import { fetchNewsInsights } from "~/services/source.service";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { NEWS_INSIGHTS_TIME_ZONE } from "@shared/news-insights";
 import { useSourceHealthSummary } from "~/hooks/useSourceHealth";
+import { validateHotRankings } from "@shared/insight-hot-rankings";
 import { useReloadCachedQuery } from "~/hooks/useReloadCachedQuery";
 import { useRelativePublicationTime } from "~/hooks/useRelativeTime";
 import { validateCategoryShares, validateSourceActivity } from "@shared/insight-aggregate";
@@ -210,7 +206,7 @@ function InsightsPage() {
         setDraftFilters({ scope: "broad", source: "all" });
     };
 
-    const handleReadHotItem = (item: HotNewsItem) => {
+    const handleReadHotItem = (item: DisplayHotNews) => {
         addHistory(item.sourceId, item.id, item.title, item.url);
     };
 
@@ -419,7 +415,9 @@ function InsightsPage() {
                                     onTrendWindowChange={setTrendWindow}
                                 />
                                 <HotRankingPanel
-                                    items={insights?.hotRankings ?? []}
+                                    items={insights ? insights.hotRankings : []}
+                                    itemCount={insights ? insights.itemCount : 0}
+                                    sourceCount={insights ? insights.sourceCount : 0}
                                     onRead={handleReadHotItem}
                                     isMobile={isMobile}
                                     isLaterUrl={isLaterUrl}
@@ -624,6 +622,8 @@ function UpdateFrequencyPanel({
 /** Keeps the top-ranked rows compact while retaining all reading-state actions. */
 function HotRankingPanel({
     items,
+    itemCount,
+    sourceCount,
     onRead,
     isMobile,
     isLaterUrl,
@@ -632,8 +632,10 @@ function HotRankingPanel({
     onToggleFavorite,
     onToggleHidden,
 }: {
-    items: HotNewsItem[];
-    onRead: (item: HotNewsItem) => void;
+    items: unknown;
+    itemCount: unknown;
+    sourceCount: unknown;
+    onRead: (item: DisplayHotNews) => void;
     isMobile: boolean;
     isLaterUrl: (url: string) => boolean;
     isFavoriteUrl: (url: string) => boolean;
@@ -641,6 +643,8 @@ function HotRankingPanel({
     onToggleFavorite: (entry: ReadingStateItemInput) => void;
     onToggleHidden: (entry: ReadingStateItemInput) => void;
 }) {
+    const rows = validateHotRankings(items, itemCount, sourceCount);
+    const visibleRows = rows?.slice(0, isMobile ? 3 : 4) ?? [];
     return (
         <article className="insights-panel insights-hot-panel">
             <div className="insights-panel-header">
@@ -648,34 +652,42 @@ function HotRankingPanel({
                 <span className="insights-panel-subtitle">综合排序</span>
             </div>
             <div className="insights-hot-list">
-                {items.length ? (
-                    items.slice(0, isMobile ? 3 : 4).map((item) => (
-                        <article key={item.id} className="insights-hot-row">
-                            <span className="insights-rank-badge">{item.rank}</span>
-                            <div className="insights-hot-main">
-                                <NewsLink
-                                    href={item.url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    onClick={() => onRead(item)}
-                                >
-                                    {item.title}
-                                </NewsLink>
-                                <div className="insights-hot-meta">
-                                    <span>{getSourceName(item.sourceId, item.sourceName)}</span>
-                                    <HotPublicationTime publishedAt={item.publishedAt} />
+                {!rows ? (
+                    <PanelEmpty label="热点统计异常，暂不可用" />
+                ) : visibleRows.length ? (
+                    visibleRows.map((item, index) =>
+                        item ? (
+                            <article key={`hot:${item.id}`} className="insights-hot-row">
+                                <span className="insights-rank-badge">{item.rank}</span>
+                                <div className="insights-hot-main">
+                                    <NewsLink
+                                        href={item.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={() => onRead(item)}
+                                    >
+                                        {item.title}
+                                    </NewsLink>
+                                    <div className="insights-hot-meta">
+                                        <span>{getSourceName(item.sourceId, item.sourceName)}</span>
+                                        <HotPublicationTime publishedAt={item.publishedAt} />
+                                    </div>
                                 </div>
+                                <HotItemActions
+                                    item={item}
+                                    isLater={isLaterUrl(item.url)}
+                                    isFavorite={isFavoriteUrl(item.url)}
+                                    onToggleLater={onToggleLater}
+                                    onToggleFavorite={onToggleFavorite}
+                                    onToggleHidden={onToggleHidden}
+                                />
+                            </article>
+                        ) : (
+                            <div key={`invalid:${index}`} className="insights-hot-invalid">
+                                <PanelEmpty label="热点数据异常，暂不可用" />
                             </div>
-                            <HotItemActions
-                                item={item}
-                                isLater={isLaterUrl(item.url)}
-                                isFavorite={isFavoriteUrl(item.url)}
-                                onToggleLater={onToggleLater}
-                                onToggleFavorite={onToggleFavorite}
-                                onToggleHidden={onToggleHidden}
-                            />
-                        </article>
-                    ))
+                        )
+                    )
                 ) : (
                     <PanelEmpty label="暂无热点" />
                 )}
@@ -684,7 +696,7 @@ function HotRankingPanel({
     );
 }
 
-function HotPublicationTime({ publishedAt }: { publishedAt?: number }) {
+function HotPublicationTime({ publishedAt }: { publishedAt?: unknown }) {
     const display = useRelativePublicationTime(publishedAt);
     if (publishedAt === undefined) return null;
     if (!display) return <span className="insights-hot-time-unknown">时间未知</span>;
@@ -699,7 +711,7 @@ function HotItemActions({
     onToggleFavorite,
     onToggleHidden,
 }: {
-    item: HotNewsItem;
+    item: DisplayHotNews;
     isLater: boolean;
     isFavorite: boolean;
     onToggleLater: (entry: ReadingStateItemInput) => void;
