@@ -263,6 +263,7 @@ async function installSourceMocks(
                         status: "success",
                         itemCount: result.items.length,
                         unfilteredItemCount: result.items.length,
+                        ...(url.searchParams.has("limit") ? { limit: Number(url.searchParams.get("limit")) } : {}),
                     },
                     errors: [],
                 },

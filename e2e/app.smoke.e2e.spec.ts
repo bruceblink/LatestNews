@@ -259,6 +259,7 @@ async function installApiMocks(page: Page, options: ApiMockOptions = {}) {
                         status,
                         itemCount: items.length,
                         unfilteredItemCount: items.length,
+                        ...(url.searchParams.has("limit") ? { limit: Number(url.searchParams.get("limit")) } : {}),
                     },
                     errors: [],
                 },
