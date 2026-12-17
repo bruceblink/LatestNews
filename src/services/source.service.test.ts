@@ -1,5 +1,6 @@
 import { it, vi, expect, describe, afterEach } from "vitest";
 
+import { createNewsInsights } from "../../shared/news-insights";
 import { createDynamicSourceId } from "../../shared/dynamic-source-id";
 import { sourceApi, getSourceItemsPath } from "../../shared/source-api";
 import { createSourceMetadataResponse } from "../../shared/source-metadata";
@@ -478,7 +479,89 @@ describe("desktop local crawler routing", () => {
             data: { itemCount: 1, hotRankings: [{ title: localHackerNews.items[0].title }] },
             meta: { partial: true, omittedSourceIds: ["pcbeta-windows11"] },
         });
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).resolves.toMatchObject({
+            data: { sourceCount: 1 },
+            meta: { requestedSourceCount: 1, resolvedSourceCount: 1, partial: false, omittedSourceIds: [] },
+        });
         expect(mockMyFetch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["missing meta", (value: ReturnType<typeof createInsightsResponse>) => ({ ...value, meta: undefined })],
+        [
+            "wrong resolution count",
+            (value: ReturnType<typeof createInsightsResponse>) => ({
+                ...value,
+                meta: { ...value.meta, resolvedSourceCount: 2 },
+            }),
+        ],
+        [
+            "invalid errors",
+            (value: ReturnType<typeof createInsightsResponse>) => ({
+                ...value,
+                errors: [{ message: null }],
+            }),
+        ],
+        [
+            "different snapshot time",
+            (value: ReturnType<typeof createInsightsResponse>) => ({
+                ...value,
+                data: { ...value.data, generatedAt: value.data.generatedAt + 1 },
+            }),
+        ],
+    ])("rejects a malformed successful insight response (%s) without desktop fallback", async (_name, corrupt) => {
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        mockMyFetch.mockResolvedValueOnce(corrupt(createInsightsResponse()));
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).rejects.toThrow("洞察响应数据异常");
+        expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
+        mockMyFetch.mockResolvedValueOnce(createInsightsResponse());
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).resolves.toMatchObject({
+            data: { sourceCount: 1 },
+        });
+        expect(mockMyFetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("rejects total collection failure instead of replacing current query data", async () => {
+        const bridge = createDesktopBridge(["hackernews"], { hackernews: localHackerNewsSource });
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        const failed = createInsightsResponse([]);
+        failed.meta = { ...failed.meta, requestedSourceCount: 1, partial: true, omittedSourceIds: ["hackernews"] };
+        mockMyFetch.mockResolvedValueOnce(failed);
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).rejects.toThrow("所有来源不可用");
+        expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
+    });
+
+    it("rejects a local total failure rather than reporting a fresh empty snapshot", async () => {
+        const bridge = createDesktopBridge([], {}, "", [], createHealthSummary(), "local");
+        vi.stubGlobal("window", { latestNewsDesktop: bridge });
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).rejects.toThrow("所有来源不可用");
+        expect(mockMyFetch).not.toHaveBeenCalled();
+    });
+
+    it("distinguishes resolved empty content from a missing requested source", async () => {
+        const empty = createInsightsResponse([{ ...remoteSource, items: [] }]);
+        mockMyFetch.mockResolvedValueOnce(empty);
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).resolves.toEqual(empty);
+        mockMyFetch.mockResolvedValueOnce(createInsightsResponse([]));
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).rejects.toThrow("所有来源不可用");
+        mockMyFetch.mockResolvedValueOnce(createInsightsResponse([]));
+        await expect(fetchNewsInsights({ sources: [] })).resolves.toMatchObject({
+            data: { sourceCount: 0, itemCount: 0 },
+        });
+    });
+
+    it("retains shared request coalescing across a rejected response", async () => {
+        mockMyFetch.mockResolvedValueOnce({ data: null });
+        const first = fetchNewsInsights({ sources: ["hackernews"] });
+        const second = fetchNewsInsights({ sources: ["hackernews"] });
+        const results = await Promise.allSettled([first, second]);
+        expect(results.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+        expect(mockMyFetch).toHaveBeenCalledTimes(1);
+        mockMyFetch.mockResolvedValueOnce(createInsightsResponse());
+        await expect(fetchNewsInsights({ sources: ["hackernews"] })).resolves.toMatchObject({
+            data: { sourceCount: 1 },
+        });
     });
 
     it("builds desktop insights from cached local headlines after a retryable remote failure", async () => {
@@ -492,6 +575,7 @@ describe("desktop local crawler routing", () => {
 
         await expect(fetchNewsInsights({ sources: ["hackernews"] })).resolves.toMatchObject({
             data: { itemCount: 1, hotRankings: [{ title: cached.items[0].title }] },
+            meta: { requestedSourceCount: 1, resolvedSourceCount: 1, partial: false, omittedSourceIds: [] },
         });
         expect(mockMyFetch).toHaveBeenCalledOnce();
         expect(bridge.fetchCrawlerSource).toHaveBeenCalledWith("hackernews");
@@ -631,6 +715,21 @@ function createBatchEnvelope(data: SourceResponse[], omittedSourceIds: SourceID[
             itemCount,
             unfilteredItemCount: itemCount,
             filters: { sourceIds, columns: [], types: [] },
+        },
+        errors: [],
+    };
+}
+
+function createInsightsResponse(responses: SourceResponse[] = [remoteSource]) {
+    const generatedAt = 1795670000000;
+    return {
+        data: createNewsInsights(responses, { generatedAt }),
+        meta: {
+            generatedAt,
+            requestedSourceCount: responses.length,
+            resolvedSourceCount: responses.length,
+            partial: false,
+            omittedSourceIds: [] as SourceID[],
         },
         errors: [],
     };

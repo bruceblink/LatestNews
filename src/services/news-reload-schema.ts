@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { safeNewsUrl } from "@shared/news-url-policy";
 import { describeSourceError } from "@shared/source-error";
+import { classifyNewsInsightsEnvelope } from "@shared/news-insights-envelope";
 import {
     sourceResponseSchema,
     sourceItemsResponseSchema,
@@ -14,20 +15,13 @@ const url = str.refine((value) => safeNewsUrl(value) !== undefined);
 const optionalNumber = num.optional();
 const optionalString = str.optional();
 const freshSource = sourceResponseSchema.refine((s) => ["success", "cache"].includes(s.status) && s.items.length > 0);
-const meta = z
-    .object({
-        generatedAt: num,
-        requestedSourceCount: num,
-        resolvedSourceCount: num,
-        partial: z.boolean(),
-        omittedSourceIds: strings,
-    })
-    .refine(
-        (m) =>
-            m.resolvedSourceCount > 0 &&
-            m.requestedSourceCount >= m.resolvedSourceCount &&
-            (m.partial || (m.requestedSourceCount === m.resolvedSourceCount && m.omittedSourceIds.length === 0))
-    );
+const meta = z.object({
+    generatedAt: num,
+    requestedSourceCount: num,
+    resolvedSourceCount: num,
+    partial: z.boolean(),
+    omittedSourceIds: strings,
+});
 const bucket = z.object({ startAt: num, endAt: num, itemCount: num, sourceCount: num });
 const sourceFields = { sources: strings, sourceNames: strings, itemCount: num, keywords: strings };
 const articleFields = {
@@ -162,6 +156,10 @@ const validators = {
 };
 export type NewsReloadKind = keyof typeof validators;
 export function projectNewsReloadData(kind: NewsReloadKind, data: unknown) {
+    if (kind === "insights") {
+        const state = classifyNewsInsightsEnvelope(data);
+        if (state !== "complete" && state !== "partial") return undefined;
+    }
     const result = validators[kind].safeParse(data);
     return result.success ? result.data : undefined;
 }

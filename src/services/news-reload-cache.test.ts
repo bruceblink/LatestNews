@@ -163,6 +163,54 @@ describe("browser reload cache", () => {
         expect(readReloadSnapshot(key, accept, storage, now + 3)).toEqual({ key, savedAt: now + 1, data: complete });
     });
 
+    it("rejects inconsistent insight envelopes during write and restore", async () => {
+        const storage = memoryStorage();
+        const key = (await digestReloadKey(scope, "insights", ["envelope"]))!;
+        const data = createNewsInsights([{ ...fixture, id: "hackernews", status: "success" }], { generatedAt: now });
+        const response = {
+            data,
+            meta: {
+                generatedAt: now,
+                requestedSourceCount: 1,
+                resolvedSourceCount: 1,
+                partial: false,
+                omittedSourceIds: [],
+            },
+            errors: [],
+        };
+        const projectInsights = (value: unknown) => projectNewsReloadData("insights", value);
+        expect(writeReloadSnapshot(key, response, projectInsights, storage, now)).toBe(true);
+        for (const malformed of [
+            { ...response, data: { ...data, sourceCount: 2 } },
+            { ...response, data: { ...data, generatedAt: now + 1 } },
+            { ...response, meta: { ...response.meta, requestedSourceCount: 1.5, partial: true } },
+            { ...response, meta: { ...response.meta, partial: true } },
+            {
+                ...response,
+                meta: {
+                    ...response.meta,
+                    requestedSourceCount: 3,
+                    partial: true,
+                    omittedSourceIds: ["weibo", "weibo"],
+                },
+            },
+            {
+                ...response,
+                meta: { ...response.meta, requestedSourceCount: 3, partial: true, omittedSourceIds: ["weibo"] },
+            },
+            { ...response, errors: [{ message: "" }] },
+        ]) {
+            // Assert the projection directly, independent of partial-write protection.
+            expect(projectInsights(malformed)).toBeUndefined();
+            expect(writeReloadSnapshot(key, malformed, projectInsights, storage, now + 1)).toBe(false);
+            expect(readReloadSnapshot(key, projectInsights, storage, now + 2)?.savedAt).toBe(now);
+            const validStorage = storage.getItem(NEWS_RELOAD_STORAGE_KEY)!;
+            storage.setItem(NEWS_RELOAD_STORAGE_KEY, JSON.stringify([{ key, savedAt: now, data: malformed }]));
+            expect(readReloadSnapshot(key, projectInsights, storage, now + 2)).toBeUndefined();
+            storage.setItem(NEWS_RELOAD_STORAGE_KEY, validStorage);
+        }
+    });
+
     it("persists a resolved empty insight, including one produced by hiding all articles", async () => {
         const storage = memoryStorage();
         const key = (await digestReloadKey(scope, "insights", ["hidden-all"]))!;
