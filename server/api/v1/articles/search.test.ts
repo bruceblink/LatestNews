@@ -2,6 +2,7 @@ import { createApp } from "h3";
 import { createDatabase } from "db0";
 import sqliteConnector from "db0/connectors/better-sqlite3";
 import { it, vi, expect, afterAll, describe, beforeEach } from "vitest";
+import { projectArchiveArticle, validateArticleSearchResponse } from "@shared/article-archive-validation";
 
 import searchHandler from "./search.get";
 import { getCacheTable } from "../../../database/cache";
@@ -30,7 +31,10 @@ describe("article search API", () => {
         const response = await app.request("/v1/articles/search?q=GPT-5");
 
         expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({
+        const body = await response.json();
+        const validated = validateArticleSearchResponse(body, { q: "GPT-5", limit: 30 });
+        expect(validated.data.items.map(projectArchiveArticle)).toEqual(validated.data.items);
+        expect(body).toMatchObject({
             data: {
                 status: "ok",
                 searchMode: "fts",
@@ -80,7 +84,10 @@ describe("article search API", () => {
         ]);
         const response = await app.request("/v1/articles/search?q=Timestamp&since=" + now / 1000);
         expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({
+        const body = await response.json();
+        const validated = validateArticleSearchResponse(body, { q: "Timestamp", since: String(now / 1000), limit: 30 });
+        expect(validated.data.items.map(projectArchiveArticle)).toEqual(validated.data.items);
+        expect(body).toMatchObject({
             data: {
                 items: [
                     expect.objectContaining({
