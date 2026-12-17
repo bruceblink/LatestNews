@@ -14,6 +14,6 @@
 - 修复前新增 2 项服务单元测试失败，确认错误查询响应和不前进游标可被接收。
 - 修复后服务与独立共享校验专项 2 文件 / 55 项；实际 SQLite 搜索及事件 API 生成的响应参与契约校验。全量 Vitest 147 文件 / 1257 项。
 - Chromium 新闻档案、阅读历史、阅读流程、来源动作与阅读洞察 E2E 合计 62 项通过，其中 2 项新增新闻档案回归覆盖响应异常重试、单行隔离、别名变化后保留旧页并重新加载；既有身份、离线、授权、限流及移动尺寸回归保持通过。
-- ESLint 与 Node、Web、Electron TypeScript 检查。Sprite：Node 24.24.0 / pnpm 12.21.0。候选远端树构建、PR CI 和 main push CI 分别在 PR 中记录。
+- ESLint 与 Node、Web、Electron TypeScript 检查。Sprite：Node 24.24.0 / pnpm 12.21.0。候选远端树 Web、Pages（本地工件检查）、Electron 构建均成功。PR 首次 CI 的 Electron 历史档案用例失败，原因是旧 mock 缺少实际 API 的 query 与 generatedAt；仅补齐夹具、保持原断言和门禁。修正夹具后在同一生产代码构建上通过完整 Electron E2E 14 项。新候选 PR CI 和 main push CI 分别在 PR 中记录。
 
 范围：不修改 API 版本、后端索引持久化与采集逻辑；不执行真实来源观察、远端 Cloudflare D1、生产部署、桌面实机、正式 Tag 或 Release。分页一致性仅限客户端可观测事件身份和游标契约。

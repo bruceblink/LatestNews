@@ -23,7 +23,8 @@ let apiOrigin: string;
 
 test.beforeAll(async () => {
     apiServer = createServer((request, response) => {
-        const pathname = new URL(request.url ?? "/", "http://localhost").pathname.replace(/^\/api(?=\/|$)/, "");
+        const requestUrl = new URL(request.url ?? "/", "http://localhost");
+        const pathname = requestUrl.pathname.replace(/^\/api(?=\/|$)/, "");
         const archiveItem = {
             articleKey: "article-v2-fixture",
             canonicalUrl: fixtureItem.url,
@@ -35,16 +36,25 @@ test.beforeAll(async () => {
         };
         if (pathname === "/v1/articles/search") {
             sendJson(response, {
-                data: { status: "ok", searchMode: "fts", items: [archiveItem] },
-                meta: { itemCount: 1, limit: 50 },
+                data: {
+                    status: "ok",
+                    searchMode: "fts",
+                    query: requestUrl.searchParams.get("q"),
+                    items: [archiveItem],
+                },
+                meta: { generatedAt: Date.now(), itemCount: 1, limit: Number(requestUrl.searchParams.get("limit")) },
                 errors: [],
             });
             return;
         }
         if (pathname === "/v1/events/event-v2-fixture") {
             sendJson(response, {
-                data: { eventId: "event-v2-fixture", registeredAt: Date.now(), items: [archiveItem] },
-                meta: { itemCount: 1, limit: 30 },
+                data: {
+                    eventId: "event-v2-fixture",
+                    registeredAt: Date.parse(fixtureItem.pubDate),
+                    items: [archiveItem],
+                },
+                meta: { generatedAt: Date.now(), itemCount: 1, limit: Number(requestUrl.searchParams.get("limit")) },
                 errors: [],
             });
             return;
