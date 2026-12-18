@@ -152,6 +152,9 @@ test.beforeAll(async () => {
                     status: "success",
                     itemCount: 1,
                     unfilteredItemCount: 1,
+                    ...(requestUrl.searchParams.has("limit")
+                        ? { limit: Number(requestUrl.searchParams.get("limit")) }
+                        : {}),
                 },
                 errors: [],
             });
