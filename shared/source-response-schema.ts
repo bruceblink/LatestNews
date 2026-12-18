@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isKnownCode } from "./source-error";
 import { wireNewsItemSchema } from "./news-item-schema";
 import { sourceResponseStatuses } from "./source-response-status";
+import { normalizeSourceBatchSelector } from "./source-batch-response";
 import { filterSourceItems, parseSourceItemsSince, normalizeSourceItemsLimit } from "./source-items";
 
 import type { SourceID, SourceResponse } from "./types";
@@ -135,7 +136,13 @@ export function validateSourceItemsResponse(
 export function validateSourceBatchResponse(value: unknown, payload?: SourceBatchPayload): SourceBatchResponse {
     const parsed = sourceBatchResponseSchema.safeParse(value);
     if (!parsed.success) throw invalidResponse();
-    if (payload && !matchesSourceFilters(parsed.data.meta.filters, payload)) throw invalidResponse();
+    if (
+        payload &&
+        (!matchesSourceFilters(parsed.data.meta.filters, payload) ||
+            !matchesSelectorEcho(parsed.data.meta.filters.columns, payload.column) ||
+            !matchesSelectorEcho(parsed.data.meta.filters.types, payload.type))
+    )
+        throw invalidResponse();
     return parsed.data;
 }
 
@@ -151,4 +158,9 @@ function matchesSourceFilters(
         filters.since === expectedSince &&
         filters.limit === expectedLimit
     );
+}
+
+function matchesSelectorEcho(echo: string[], request: string | string[] | undefined): boolean {
+    const expected = normalizeSourceBatchSelector(request);
+    return echo.length === expected.length && echo.every((value, index) => value === expected[index]);
 }
