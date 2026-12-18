@@ -3,7 +3,7 @@ import { z } from "zod";
 import { isKnownCode } from "./source-error";
 import { wireNewsItemSchema } from "./news-item-schema";
 import { sourceResponseStatuses } from "./source-response-status";
-import { parseSourceItemsSince, normalizeSourceItemsLimit } from "./source-items";
+import { filterSourceItems, parseSourceItemsSince, normalizeSourceItemsLimit } from "./source-items";
 
 import type { SourceID, SourceResponse } from "./types";
 import type { PublicSourceErrorCode } from "./source-error";
@@ -65,7 +65,7 @@ export const sourceItemsResponseSchema = z
             data.status === meta.status &&
             data.items.length === meta.itemCount &&
             meta.unfilteredItemCount >= meta.itemCount &&
-            (meta.limit === undefined || meta.itemCount <= meta.limit)
+            filterSourceItems(data.items, meta).length === data.items.length
     );
 
 export const sourceBatchResponseSchema = z
@@ -104,7 +104,7 @@ export const sourceBatchResponseSchema = z
             meta.requestedSourceCount >= selected.size &&
             meta.itemCount === data.reduce((total, source) => total + source.items.length, 0) &&
             meta.unfilteredItemCount >= meta.itemCount &&
-            (meta.filters.limit === undefined || data.every((source) => source.items.length <= meta.filters.limit!)) &&
+            data.every((source) => filterSourceItems(source.items, meta.filters).length === source.items.length) &&
             (meta.partial || (omitted.size === 0 && errors.length === 0 && meta.requestedSourceCount === resolved.size))
         );
     });

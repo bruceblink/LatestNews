@@ -229,12 +229,13 @@ describe("desktop local crawler routing", () => {
         await expect(fetchSourceItemsV1("hackernews", query)).rejects.toMatchObject({ status: 502 });
         expect(bridge.fetchCrawlerSource).not.toHaveBeenCalled();
 
-        mockMyFetch.mockResolvedValue(
-            createItemsEnvelope(remoteSource, {
-                since: 200_000_000_000,
-                limit: 1,
-            })
-        );
+        mockMyFetch.mockResolvedValue(createItemsEnvelope(remoteSource, query));
+        await expect(fetchSourceItemsV1("hackernews", query)).rejects.toMatchObject({ status: 502 });
+        const eligible = {
+            ...remoteSource,
+            items: remoteSource.items.map((item) => ({ ...item, pubDate: query.since })),
+        };
+        mockMyFetch.mockResolvedValue(createItemsEnvelope(eligible, query));
         await expect(fetchSourceItemsV1("hackernews", query)).resolves.toMatchObject({
             meta: { since: 200_000_000_000, limit: 1 },
         });
@@ -321,6 +322,18 @@ describe("desktop local crawler routing", () => {
         });
         mockMyFetch.mockResolvedValue({
             ...envelope,
+            meta: { ...envelope.meta, filters: { ...envelope.meta.filters, since: 200_000_000_000, limit: 2 } },
+        });
+        await expect(
+            fetchSourceBatchV1({ sources: ["hackernews"], since: 200_000_000_000, limit: 2 })
+        ).rejects.toMatchObject({ status: 502 });
+        const eligible = {
+            ...remoteSource,
+            items: remoteSource.items.map((item) => ({ ...item, pubDate: 200_000_000_000 })),
+        };
+        mockMyFetch.mockResolvedValue({
+            ...envelope,
+            data: [eligible],
             meta: { ...envelope.meta, filters: { ...envelope.meta.filters, since: 200_000_000_000, limit: 2 } },
         });
         await expect(

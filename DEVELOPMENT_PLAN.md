@@ -1,6 +1,6 @@
 # LatestNews 主线开发计划
 
-更新于 2026-12-18。审查基线为 `c61a812`，最近已验收代码主线为 `2ef5c2649d86e2b34cf3a39529272e17bc532db6`；C1–C4、C5-A、本地 C5-B 恢复验收及 C5-C 质量门禁工具已合并。2026-12-13 按用户最新指令，远端 Cloudflare D1 环境不再作为开发、验收合并或进入后续开发阶段的阻塞项，本地 D1 回归通过即可；远端未验收项保留为条件性运维验证。桌面端按用户最新指令以编译成功和既有自动化回归为当前门禁，实机安装、升级、卸载及逐平台安装包提取不阻塞开发或发布准备。正式发布基线为 v0.9.3 / `c0f965d1030b9418b1fc93c8d0e348839ae72ecb`，与开发主线分开记录。本文件第 1 节、第 2 节和 2.10 当前路线是执行依据；第 2.1–2.9 和第 3–10 节保留已完成工作的历史、验收方法和约束，旧顺序或状态与当前路线冲突时以后者为准。证据见[2026-12-12 主线代码审查](docs/reviews/2026-12-12-main-audit.md)、[2026-11-26 主线复审](docs/reviews/2026-11-26-main-audit.md)及[前次代码审查](docs/reviews/2026-11-25-main-audit.md)。
+更新于 2026-12-18。审查基线为 `c61a812`，最近已验收代码主线为 `296ac1881c22c626fb6a305a04f2a8f74d8557b4`；C1–C4、C5-A、本地 C5-B 恢复验收及 C5-C 质量门禁工具已合并。2026-12-13 按用户最新指令，远端 Cloudflare D1 环境不再作为开发、验收合并或进入后续开发阶段的阻塞项，本地 D1 回归通过即可；远端未验收项保留为条件性运维验证。桌面端按用户最新指令以编译成功和既有自动化回归为当前门禁，实机安装、升级、卸载及逐平台安装包提取不阻塞开发或发布准备。正式发布基线为 v0.9.3 / `c0f965d1030b9418b1fc93c8d0e348839ae72ecb`，与开发主线分开记录。本文件第 1 节、第 2 节和 2.10 当前路线是执行依据；第 2.1–2.9 和第 3–10 节保留已完成工作的历史、验收方法和约束，旧顺序或状态与当前路线冲突时以后者为准。证据见[2026-12-12 主线代码审查](docs/reviews/2026-12-12-main-audit.md)、[2026-11-26 主线复审](docs/reviews/2026-11-26-main-audit.md)及[前次代码审查](docs/reviews/2026-11-25-main-audit.md)。
 
 ## 1. 当前交付与审查
 
@@ -11,7 +11,7 @@ LatestNews 的主线是来源发现、关注、阅读、保存和回看。Web/PW
 | 范围 | 开发/验收状态 | 剩余条件 |
 | --- | --- | --- |
 | 发布 | [v0.9.3](https://github.com/bruceblink/LatestNews/releases/tag/v0.9.3) 已正式发布；远端标签指向 `c0f965d1030b9418b1fc93c8d0e348839ae72ecb` | 原构建与发布恢复门禁通过，18 项资产和不可变状态核对通过；独立重新下载、实机安装升级及生产部署另验。见 [Release 验收记录](docs/release-recovery.md#v093-recovery-completed) |
-| 开发 | 已验收代码基线 `2ef5c2649d86e2b34cf3a39529272e17bc532db6`，源码版本字段 0.9.3；Node 24.24.0、`@types/node` 24.19.5、pnpm 12.21.0，React 18.3.1 | C1–C4、C5-A、本地 C5-B、C5-C 质量工具及 C6 本地包装检查已合并；发布后 PR #68/#69/#70/#71/#72/#73/#74/#75/#76/#77/#78/#79/#80/#81/#82/#83/#84/#85 已合并；PR #85 的合并前 Electron desktop 与 Playwright E2E CI 均成功；保留未发布的 v0.9.2 Tag |
+| 开发 | 已验收代码基线 `296ac1881c22c626fb6a305a04f2a8f74d8557b4`，源码版本字段 0.9.3；Node 24.24.0、`@types/node` 24.19.5、pnpm 12.21.0，React 18.3.1 | C1–C4、C5-A、本地 C5-B、C5-C 质量工具及 C6 本地包装检查已合并；发布后 PR #68/#69/#70/#71/#72/#73/#74/#75/#76/#77/#78/#79/#80/#81/#82/#83/#84/#85/#86 已合并；PR #86 的合并前及 main push Electron desktop 与 Playwright E2E CI 均成功；保留未发布的 v0.9.2 Tag |
 | 回归 | C4 主线 CI 成功；C5-A 128 文件、738 项测试；安全来源替换 128 文件、744 项测试、lint、Node/Web/Electron 类型检查和 Node/Pages 构建通过 | 本地 D1 功能回归与实际 Pages 恢复演练已通过；远端 D1 验收延期且不阻塞主线，七天来源质量、实机与正式发布仍分别记录 |
 | N3/N5 采集 | N3-E 输入安全、本地可信插件/来源/宿主、SourceEngine/FetchScheduler 已实现；A15 固定清单响应边界已加固；`dde480e` 完成时间筛选、来源 API 输入边界和条目字段限制第一轮修复；`90b8cd8` 完成 C1 Feed 与来源接口边界；`2c64793` 完成 C2 缓存读取、刷新和写入顺序；`3a50087` 完成 C3 Feed 与文章索引一致性 | 真实来源质量、目标宿主、D1 缓存读写和进程重启仍待验收 |
 | N4 数据与事件 | A01–A05 本地回归已通过；持久 journal、原子 FTS 恢复、人工事件审批/别名已实现；#33 100,010 键三轮 7.208→4.222 s | A10/A11、持续写入及旧库迁移按本地回归推进；远端 D1 为条件性运维验证，自动事件归属保持禁用 |
@@ -335,6 +335,8 @@ N5：只有真实独立升级需求或维护者、插件协议和宿主稳定性
 2026-12-17：PR #84 合并至 `759282b4ced15ddb6b329446c6528177611b9713` 后，主线 Electron desktop 与 Playwright E2E CI 均成功。C5-C 单源来源过滤响应契约独立切片将请求的 `since` 和 `limit` 与远端响应元数据绑定；远端忽略过滤或缺少回显时拒绝响应，并保留已有本地回退规则。空字符串、字符串/数字归一化、动态来源及授权错误语义保持不变。专项 2 文件/56 项通过；相关全量回归、类型检查和构建证据见 PR #84。[单源来源过滤响应契约验收](docs/performance/c5-source-filter-contract-20261217.md)。不改变 API 版本、真实来源观察、D1、生产、正式 Release 或实机边界。
 
 2026-12-18：PR #85 经 Electron 阅读流程测试夹具补齐可选 `limit` 回显后，两项 PR CI 均成功，Rebase 合并至 `2ef5c2649d86e2b34cf3a39529272e17bc532db6`。对应 [Electron desktop](https://github.com/bruceblink/LatestNews/actions/runs/50190660948) 与 [Playwright E2E](https://github.com/bruceblink/LatestNews/actions/runs/50190661001)。本轮 C5-C 批量来源过滤响应契约独立切片统一单源与批量的 `since`、`limit` 请求回显校验；混合采集继续在合并后应用原过滤，保留动态来源和授权错误语义。旧实现 2 项失败回归，修复后专项 2 文件/58 项、全量 147 文件/1261 项、ESLint、三端类型检查、静态 Web 构建和 3 项 Chromium Feed 回归通过。[批量来源过滤响应契约验收](docs/performance/c5-batch-filter-contract-20261218.md)。远端 D1、真实来源观察、正式 Release 和实机边界不变。
+
+2026-12-18：PR #86 经 [Electron desktop](https://github.com/bruceblink/LatestNews/actions/runs/50192181153) 与 [Playwright E2E](https://github.com/bruceblink/LatestNews/actions/runs/50192181152) 成功后合并至 `296ac1881c22c626fb6a305a04f2a8f74d8557b4`；合并后 [Electron desktop](https://github.com/bruceblink/LatestNews/actions/runs/50195431026) 与 [Playwright E2E](https://github.com/bruceblink/LatestNews/actions/runs/50195431014) 均成功。本轮 C5-C 来源过滤内容契约独立切片复用已有过滤器，拒绝回显正确但存在早于起点、未知或无效发布时间的条目；保留无时间筛选、边界相等、兼容日期字段、合法空结果及已有错误回退。不改写远端结果或采集规则。6 项失败回归先复现，修复后专项 2 文件/66 项、全量 147 文件/1269 项、ESLint 与三端类型检查、Node/Pages/静态 Web 构建和 3 项 Chromium Feed 回归通过。[来源过滤内容契约验收](docs/performance/c5-filter-content-contract-20261218.md)。候选 PR CI 与合并后主线 CI 分别验收。下一独立切片核对批量来源选择契约，兼容动态目录、合法别名和部分响应。远端 D1、真实来源观察、正式 Release 和实机边界保持不变。
 
 #### C6：独立质量和桌面编译验收（P1）
 
