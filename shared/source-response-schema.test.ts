@@ -161,8 +161,50 @@ describe("source response contract", () => {
             );
         }
         expect(
-            validateSourceBatchResponse(batch, { source: ["hackernews"], sources: ["weibo", "hackernews"] })
+            validateSourceBatchResponse(batch, { source: ["hackernews"], sources: ["hackernews", "hackernews"] })
         ).toEqual(batch);
+    });
+
+    it.each([
+        batch,
+        { ...batch, meta: { ...batch.meta, partial: true, requestedSourceCount: 2 } },
+        {
+            ...batch,
+            meta: { ...batch.meta, partial: true, requestedSourceCount: 2 },
+            errors: [{ message: "collector failed" }],
+        },
+    ])("rejects silently missing requested sources %#", (response) => {
+        expect(() => validateSourceBatchResponse(response, { sources: ["hackernews", "weibo"] })).toThrow(
+            "新闻来源响应格式无效"
+        );
+    });
+
+    it("accounts for explicitly omitted sources and source-specific redirect diagnostics", () => {
+        const omitted = {
+            ...batch,
+            meta: {
+                ...batch.meta,
+                requestedSourceCount: 2,
+                partial: true,
+                omittedSourceIds: ["weibo"],
+                filters: { ...batch.meta.filters, sourceIds: ["hackernews", "weibo"] },
+            },
+        };
+        expect(validateSourceBatchResponse(omitted, { sources: ["hackernews", "weibo"] })).toEqual(omitted);
+        for (const id of ["v2ex", "v2ex-share"]) {
+            const rejected = {
+                ...batch,
+                meta: { ...batch.meta, requestedSourceCount: 2, partial: true },
+                errors: [{ sourceId: id, message: "Unavailable" }],
+            };
+            expect(validateSourceBatchResponse(rejected, { sources: ["hackernews", "v2ex"] })).toEqual(rejected);
+        }
+        const alias = {
+            ...batch,
+            data: [{ ...source, id: "v2ex-share" }],
+            meta: { ...batch.meta, filters: { ...batch.meta.filters, sourceIds: ["v2ex-share"] } },
+        };
+        expect(validateSourceBatchResponse(alias, { sources: ["v2ex", "v2ex-share"] })).toEqual(alias);
     });
 
     it("keeps invalid explicit source diagnostics, legitimate partial batches and remote selector expansion", () => {

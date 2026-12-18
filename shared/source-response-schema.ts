@@ -178,13 +178,22 @@ function matchesExplicitSourceScope(response: SourceBatchResponse, request: Sour
     ];
     if (!requested.length) return true;
     const selected = new Set<string>();
+    const canonicalByRequested = new Map<string, string>();
     const diagnosticIds = new Set(requested);
     for (const id of requested) {
         const canonicalId = Object.hasOwn(dataSources, id) ? (dataSources[id as SourceID].redirect ?? id) : id;
+        canonicalByRequested.set(id, canonicalId);
         selected.add(canonicalId);
         diagnosticIds.add(canonicalId);
     }
+    const responseSelected = new Set<string>(response.meta.filters.sourceIds);
+    const rejected = new Set(response.errors.map((error) => error.sourceId));
+    // The envelope schema already partitions selected IDs into returned and omitted sources.
+    // A generic error cannot account for an individual missing requested source.
     return (
+        [...canonicalByRequested].every(
+            ([id, canonicalId]) => responseSelected.has(canonicalId) || rejected.has(id) || rejected.has(canonicalId)
+        ) &&
         response.meta.filters.sourceIds.every((id) => selected.has(id)) &&
         response.errors.every((error) => error.sourceId === undefined || diagnosticIds.has(error.sourceId))
     );

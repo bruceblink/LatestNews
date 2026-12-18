@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+import { completeBatchFixture } from "./batch-fixture";
+
 test("keeps history visible during a slow feed refresh and restores omitted source items", async ({ page }) => {
     const blockedRefresh = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
@@ -19,8 +21,9 @@ test("keeps history visible during a slow feed refresh and restores omitted sour
         const now = Date.now();
         const partial = call === 2;
         await route.fulfill({
-            json: {
-                data: [
+            json: completeBatchFixture(
+                route.request().postDataJSON(),
+                [
                     {
                         status: call === 3 ? "empty" : "success",
                         id: partial ? "weibo" : "zhihu",
@@ -37,18 +40,9 @@ test("keeps history visible during a slow feed refresh and restores omitted sour
                                   ],
                     },
                 ],
-                meta: {
-                    generatedAt: now,
-                    requestedSourceCount: partial ? 2 : 1,
-                    resolvedSourceCount: 1,
-                    partial,
-                    omittedSourceIds: partial ? ["zhihu"] : [],
-                    itemCount: partial ? 1 : call === 3 ? 0 : 1,
-                    unfilteredItemCount: partial ? 1 : call === 3 ? 0 : 1,
-                    filters: { sourceIds: partial ? ["weibo", "zhihu"] : ["zhihu"], columns: [], types: [] },
-                },
-                errors: partial ? [{ sourceId: "zhihu", message: "Collector timed out" }] : [],
-            },
+                partial ? ["zhihu"] : [],
+                partial ? [{ sourceId: "zhihu", message: "Collector timed out" }] : []
+            ),
         });
     });
     await page.route("**/api/v1/sources", (route) =>
@@ -106,41 +100,23 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
         const payload = route.request().postDataJSON() as { since: number; sources: string[] };
         cutoffs.push(payload.since);
         const now = Date.now();
-        await route.fulfill({
-            json: {
-                data: [
+        const envelope = completeBatchFixture(payload, [
+            {
+                id: "zhihu",
+                status: "success",
+                updatedTime: now,
+                items: [
                     {
-                        id: "zhihu",
-                        status: "success",
-                        updatedTime: now,
-                        items: [
-                            {
-                                id: "rolling",
-                                title,
-                                url: "https://example.test/rolling",
-                                pubDate: batchCalls === 4 ? payload.since - 1 : now,
-                            },
-                        ],
+                        id: "rolling",
+                        title,
+                        url: "https://example.test/rolling",
+                        pubDate: batchCalls === 4 ? payload.since - 1 : now,
                     },
                 ],
-                meta: {
-                    generatedAt: now,
-                    requestedSourceCount: 1,
-                    resolvedSourceCount: 1,
-                    partial: false,
-                    omittedSourceIds: [],
-                    itemCount: 1,
-                    unfilteredItemCount: 1,
-                    filters: {
-                        sourceIds: ["zhihu"],
-                        columns: [],
-                        types: [],
-                        ...(batchCalls !== 3 ? { since: payload.since } : {}),
-                    },
-                },
-                errors: [],
             },
-        });
+        ]);
+        if (batchCalls === 3) delete envelope.meta.filters.since;
+        await route.fulfill({ json: envelope });
     });
     await page.goto("/feed?scope=hottest&since=24h");
     await expect(page.getByRole("link", { name: title })).toBeVisible();
@@ -192,29 +168,17 @@ test("rejects malformed remote refresh and preserves the previous Feed and offli
             return;
         }
         const sourceId = batchCalls === 3 ? "ext.unrequested-source.latest" : "zhihu";
-        await route.fulfill({
-            json: {
-                data: [
-                    {
-                        id: sourceId,
-                        status: "success",
-                        updatedTime: now,
-                        items: [{ id: "valid", title, url: "https://example.test/valid" }],
-                    },
-                ],
-                meta: {
-                    generatedAt: now,
-                    requestedSourceCount: 1,
-                    resolvedSourceCount: 1,
-                    partial: false,
-                    omittedSourceIds: [],
-                    itemCount: 1,
-                    unfilteredItemCount: 1,
-                    filters: { sourceIds: [sourceId], columns: [], types: [] },
-                },
-                errors: [],
+        const data = [
+            {
+                id: sourceId,
+                status: "success",
+                updatedTime: now,
+                items: [{ id: "valid", title, url: "https://example.test/valid" }],
             },
-        });
+        ];
+        // Call 3 is outside the request; call 4 is an internally consistent but incomplete subset.
+        const payload = batchCalls === 3 || batchCalls === 4 ? { sources: [sourceId] } : route.request().postDataJSON();
+        await route.fulfill({ json: completeBatchFixture(payload, data) });
     });
     await page.goto("/feed?scope=hottest&since=all");
     await expect(page.getByRole("link", { name: title })).toBeVisible();
@@ -234,5 +198,11 @@ test("rejects malformed remote refresh and preserves the previous Feed and offli
     await expect(refresh).toBeEnabled();
     await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
+
+    await refresh.click();
+    await expect.poll(() => batchCalls).toBe(4);
+    await expect(refresh).toBeEnabled();
+    await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
     expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
 });
