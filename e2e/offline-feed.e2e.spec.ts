@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { sep, extname, resolve } from "node:path";
 
+import { completeBatchFixture } from "./batch-fixture";
+
 test("restores Feed snapshots after an offline reload and labels expired history", async ({ page }) => {
     test.skip(!process.env.LATESTNEWS_PWA_TEST_ROOT, "Requires a prepared production build.");
     const root = resolve(process.env.LATESTNEWS_PWA_TEST_ROOT ?? fileURLToPath(new URL("../dist/", import.meta.url)));
@@ -28,37 +30,44 @@ test("restores Feed snapshots after an offline reload and labels expired history
                 return;
             }
             response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-            response.end(
-                JSON.stringify({
-                    data: [
-                        {
-                            status: "success",
-                            id: "zhihu",
-                            name: "知乎",
-                            updatedTime: Date.now(),
-                            items: [
-                                {
-                                    id: "offline-fixture-1",
-                                    title: fixtureTitle,
-                                    url: "https://example.test/offline-fixture-1",
-                                    pubDate: Date.now(),
-                                },
-                            ],
+            if (path.endsWith("/sources/batch")) {
+                const chunks: Buffer[] = [];
+                for await (const chunk of request) chunks.push(Buffer.from(chunk));
+                const payload = JSON.parse(Buffer.concat(chunks).toString());
+                response.end(
+                    JSON.stringify(
+                        completeBatchFixture(payload, [
+                            {
+                                status: "success",
+                                id: "zhihu",
+                                name: "知乎",
+                                updatedTime: Date.now(),
+                                items: [
+                                    {
+                                        id: "offline-fixture-1",
+                                        title: fixtureTitle,
+                                        url: "https://example.test/offline-fixture-1",
+                                        pubDate: Date.now(),
+                                    },
+                                ],
+                            },
+                        ])
+                    )
+                );
+            } else {
+                response.end(
+                    JSON.stringify({
+                        data: { sources: [], columns: [] },
+                        meta: {
+                            generatedAt: Date.now(),
+                            sourceCount: 0,
+                            redirectCount: 0,
+                            disabledCount: 0,
+                            columnCount: 0,
                         },
-                    ],
-                    meta: {
-                        generatedAt: Date.now(),
-                        requestedSourceCount: 1,
-                        resolvedSourceCount: 1,
-                        partial: false,
-                        omittedSourceIds: [],
-                        itemCount: 1,
-                        unfilteredItemCount: 1,
-                        filters: { sourceIds: ["zhihu"], columns: [], types: [] },
-                    },
-                    errors: [],
-                })
-            );
+                    })
+                );
+            }
             return;
         }
 

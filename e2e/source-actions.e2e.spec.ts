@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 
 import { test, expect } from "@playwright/test";
 
+import { completeBatchFixture } from "./batch-fixture";
+
 const fixtureItem = {
     id: "fixture-source-1",
     title: "Source action keeps previous data",
@@ -272,22 +274,7 @@ async function installSourceMocks(
         }
 
         if (pathname.endsWith("/v1/sources/batch")) {
-            await route.fulfill({
-                json: {
-                    data: [],
-                    meta: {
-                        generatedAt: Date.now(),
-                        requestedSourceCount: 0,
-                        resolvedSourceCount: 0,
-                        partial: false,
-                        omittedSourceIds: [],
-                        itemCount: 0,
-                        unfilteredItemCount: 0,
-                        filters: { sourceIds: [], columns: [], types: [] },
-                    },
-                    errors: [],
-                },
-            });
+            await route.fulfill({ json: completeBatchFixture(route.request().postDataJSON()) });
             return;
         }
 
