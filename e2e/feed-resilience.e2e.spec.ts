@@ -124,7 +124,12 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
                     omittedSourceIds: [],
                     itemCount: 1,
                     unfilteredItemCount: 1,
-                    filters: { sourceIds: ["zhihu"], columns: [], types: [], since: payload.since },
+                    filters: {
+                        sourceIds: ["zhihu"],
+                        columns: [],
+                        types: [],
+                        ...(batchCalls < 3 ? { since: payload.since } : {}),
+                    },
                 },
                 errors: [],
             },
@@ -144,6 +149,12 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
     await page.reload();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
     expect(batchCalls).toBe(2);
+    const storageKey = "latestnews:offline-feed-snapshots";
+    const before = await page.evaluate((key) => localStorage.getItem(key), storageKey);
+    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
 });
 
 test("rejects malformed remote refresh and preserves the previous Feed and offline snapshot", async ({ page }) => {

@@ -72,6 +72,20 @@ describe("source response contract", () => {
         expect(() => validateSourceBatchResponse({ ...batch, meta: undefined })).toThrow();
     });
 
+    it("requires batch response filters to match the request", () => {
+        const filters = { ...batch.meta.filters, since: 200_000_000_000, limit: 1 };
+        const response = { ...batch, meta: { ...batch.meta, filters } };
+        expect(validateSourceBatchResponse(response, { since: "200000000", limit: "1" })).toEqual(response);
+        expect(() => validateSourceBatchResponse(batch, { since: "200000000" })).toThrow();
+        expect(() => validateSourceBatchResponse(batch, { limit: 1 })).toThrow();
+        expect(() => validateSourceBatchResponse(response, { since: "200000001", limit: 1 })).toThrow();
+        expect(() => validateSourceBatchResponse(response, { since: "200000000", limit: 2 })).toThrow();
+        expect(() => validateSourceBatchResponse(response, {})).toThrow();
+        expect(validateSourceBatchResponse(batch, { since: "", limit: "" })).toEqual(batch);
+        expect(() => validateSourceBatchResponse(batch, { since: "bad" })).toThrow();
+        expect(() => validateSourceBatchResponse(batch, { limit: 0 })).toThrow();
+    });
+
     it("requires single source response filters to match the request", () => {
         const response = {
             data: source,
