@@ -7,7 +7,7 @@ import { parseSourceItemsSince, normalizeSourceItemsLimit } from "./source-items
 
 import type { SourceID, SourceResponse } from "./types";
 import type { PublicSourceErrorCode } from "./source-error";
-import type { SourceItemsQuery, SourceBatchResponse, SourceItemsResponse } from "./source-api";
+import type { SourceItemsQuery, SourceBatchPayload, SourceBatchResponse, SourceItemsResponse } from "./source-api";
 
 // Reject oversized arrays before the element schema is evaluated.
 function boundedArray<T extends z.ZodType>(item: T, maximum: number) {
@@ -127,23 +127,28 @@ export function validateSourceItemsResponse(
     const parsed = sourceItemsResponseSchema.safeParse(value);
     if (!parsed.success || parsed.data.data.id !== expectedId) throw invalidResponse();
 
-    if (query) {
-        const expectedSince = query.since === undefined ? undefined : parseSourceItemsSince(query.since);
-        const expectedLimit = query.limit === undefined ? undefined : normalizeSourceItemsLimit(query.limit);
-        if (
-            (query.since !== undefined && expectedSince === undefined && query.since !== "") ||
-            (query.limit !== undefined && expectedLimit === undefined && query.limit !== "") ||
-            parsed.data.meta.since !== expectedSince ||
-            parsed.data.meta.limit !== expectedLimit
-        )
-            throw invalidResponse();
-    }
+    if (query && !matchesSourceFilters(parsed.data.meta, query)) throw invalidResponse();
 
     return parsed.data;
 }
 
-export function validateSourceBatchResponse(value: unknown): SourceBatchResponse {
+export function validateSourceBatchResponse(value: unknown, payload?: SourceBatchPayload): SourceBatchResponse {
     const parsed = sourceBatchResponseSchema.safeParse(value);
     if (!parsed.success) throw invalidResponse();
+    if (payload && !matchesSourceFilters(parsed.data.meta.filters, payload)) throw invalidResponse();
     return parsed.data;
+}
+
+function matchesSourceFilters(
+    filters: { since?: number; limit?: number },
+    request: Pick<SourceItemsQuery, "since" | "limit">
+): boolean {
+    const expectedSince = parseSourceItemsSince(request.since);
+    const expectedLimit = normalizeSourceItemsLimit(request.limit);
+    return (
+        (request.since === undefined || request.since === "" || expectedSince !== undefined) &&
+        (request.limit === undefined || request.limit === "" || expectedLimit !== undefined) &&
+        filters.since === expectedSince &&
+        filters.limit === expectedLimit
+    );
 }

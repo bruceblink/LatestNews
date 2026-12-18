@@ -310,6 +310,26 @@ describe("desktop local crawler routing", () => {
         );
     });
 
+    it("rejects a remote batch that ignores the requested time or count filter", async () => {
+        const envelope = createBatchEnvelope([remoteSource]);
+        mockMyFetch.mockResolvedValue(envelope);
+        await expect(fetchSourceBatchV1({ sources: ["hackernews"], since: 200_000_000_000 })).rejects.toMatchObject({
+            status: 502,
+        });
+        await expect(fetchSourceBatchV1({ sources: ["hackernews"], limit: 1 })).rejects.toMatchObject({
+            status: 502,
+        });
+        mockMyFetch.mockResolvedValue({
+            ...envelope,
+            meta: { ...envelope.meta, filters: { ...envelope.meta.filters, since: 200_000_000_000, limit: 2 } },
+        });
+        await expect(
+            fetchSourceBatchV1({ sources: ["hackernews"], since: 200_000_000_000, limit: 2 })
+        ).resolves.toMatchObject({
+            meta: { filters: { since: 200_000_000_000, limit: 2 } },
+        });
+    });
+
     it("rejects a malformed remote batch before exposing it to the Feed", async () => {
         mockMyFetch.mockResolvedValue({ data: [], meta: {} });
         await expect(fetchSourceBatchV1({ sources: ["hackernews"] })).rejects.toMatchObject({ status: 502 });

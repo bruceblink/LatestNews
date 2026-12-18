@@ -152,7 +152,8 @@ async function fetchRemoteSourceBatch(payload: SourceBatchPayload): Promise<Sour
         await fetchSourceJson(sourceApi.sourceBatchV1, {
             method: "POST",
             body: payload,
-        })
+        }),
+        payload
     );
 }
 
