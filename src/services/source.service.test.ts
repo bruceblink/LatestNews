@@ -343,6 +343,19 @@ describe("desktop local crawler routing", () => {
         });
     });
 
+    it("rejects a remote batch with wrong column/type echoes", async () => {
+        const query = { column: "tech", type: ["hottest"] };
+        const envelope = createBatchEnvelope([remoteSource]);
+        mockMyFetch.mockResolvedValue(envelope);
+        await expect(fetchSourceBatchV1(query)).rejects.toMatchObject({ status: 502 });
+        const response = {
+            ...envelope,
+            meta: { ...envelope.meta, filters: { ...envelope.meta.filters, columns: ["tech"], types: ["hottest"] } },
+        };
+        mockMyFetch.mockResolvedValue(response);
+        await expect(fetchSourceBatchV1(query)).resolves.toEqual(response);
+    });
+
     it("rejects a malformed remote batch before exposing it to the Feed", async () => {
         mockMyFetch.mockResolvedValue({ data: [], meta: {} });
         await expect(fetchSourceBatchV1({ sources: ["hackernews"] })).rejects.toMatchObject({ status: 502 });

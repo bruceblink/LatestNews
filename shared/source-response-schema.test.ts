@@ -86,6 +86,40 @@ describe("source response contract", () => {
         expect(() => validateSourceBatchResponse(batch, { limit: 0 })).toThrow();
     });
 
+    it("requires normalized column and type echoes without deriving remote source membership", () => {
+        const payload = { column: [" tech ", "", "tech"], type: " hottest " };
+        const response = {
+            ...batch,
+            meta: {
+                ...batch.meta,
+                filters: { ...batch.meta.filters, columns: ["tech", "tech"], types: ["hottest"] },
+            },
+        };
+        expect(validateSourceBatchResponse(response, payload)).toEqual(response);
+        expect(validateSourceBatchResponse(batch, { column: "", type: [" "] })).toEqual(batch);
+    });
+
+    it.each([
+        { payload: { column: "tech" }, columns: [], types: [] },
+        { payload: { type: "hottest" }, columns: [], types: ["realtime"] },
+        { payload: { column: ["tech", "china"] }, columns: ["china", "tech"], types: [] },
+        { payload: { type: ["hottest", "hottest"] }, columns: [], types: ["hottest"] },
+        { payload: {}, columns: ["tech"], types: [] },
+        { payload: {}, columns: [], types: ["hottest"] },
+    ])("rejects mismatched batch selector echoes %#", ({ payload, columns, types }) => {
+        const response = { ...batch, meta: { ...batch.meta, filters: { ...batch.meta.filters, columns, types } } };
+        expect(() => validateSourceBatchResponse(response, payload)).toThrow("新闻来源响应格式无效");
+    });
+
+    it("allows legitimate partial responses that echo an invalid selector and include its error", () => {
+        const response = {
+            ...batch,
+            meta: { ...batch.meta, partial: true, filters: { ...batch.meta.filters, columns: ["unknown"] } },
+            errors: [{ message: "Invalid column filter: unknown" }],
+        };
+        expect(validateSourceBatchResponse(response, { column: "unknown" })).toEqual(response);
+    });
+
     it("requires single source response filters to match the request", () => {
         const response = {
             data: source,

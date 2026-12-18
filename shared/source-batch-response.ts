@@ -22,8 +22,8 @@ export function createSourceBatchResponse(
             unfilteredItemCount,
             filters: {
                 sourceIds: selectedSourceIds,
-                columns: normalizeStringArray(payload.column),
-                types: normalizeStringArray(payload.type),
+                columns: normalizeSourceBatchSelector(payload.column),
+                types: normalizeSourceBatchSelector(payload.type),
                 ...(since && { since }),
                 ...(limit && { limit }),
             },
@@ -39,7 +39,7 @@ function filterSourceResponse(response: SourceResponse, filters: { since?: numbe
     };
 }
 
-function normalizeStringArray(value: string | string[] | undefined): string[] {
+export function normalizeSourceBatchSelector(value: string | string[] | undefined): string[] {
     if (value === undefined) return [];
     return (Array.isArray(value) ? value : [value]).map((item) => item.trim()).filter(Boolean);
 }
