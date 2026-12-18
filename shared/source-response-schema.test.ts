@@ -10,7 +10,7 @@ const source = {
     id: "hackernews",
     status: "success",
     updatedTime: 100,
-    items: [{ id: "one", title: "Article", url: "https://example.test/news" }],
+    items: [{ id: "one", title: "Article", url: "https://example.test/news", pubDate: 200_000_000_000 }],
 };
 const batch = {
     data: [source],
@@ -121,6 +121,67 @@ describe("source response contract", () => {
                 "hackernews"
             )
         ).toEqual({ ...response, meta: { ...response.meta, since: undefined, limit: undefined } });
+    });
+
+    it.each([
+        { pubDate: 199_999_999_999 },
+        { pubDate: undefined },
+        { pubDate: "2026-02-30" },
+        { pubDate: "invalid", extra: { date: 200_000_000_000 } },
+    ])("rejects out-of-window items despite matching filter metadata %#", (dates) => {
+        const invalid = { ...source, items: [{ ...source.items[0], ...dates }] };
+        const since = 200_000_000_000;
+        const single = {
+            data: invalid,
+            meta: {
+                generatedAt: 100,
+                sourceId: "hackernews",
+                status: "success",
+                itemCount: 1,
+                unfilteredItemCount: 1,
+                since,
+            },
+            errors: [],
+        };
+        const invalidBatch = {
+            ...batch,
+            data: [invalid],
+            meta: { ...batch.meta, filters: { ...batch.meta.filters, since } },
+        };
+        expect(() => validateSourceItemsResponse(single, "hackernews", { since })).toThrow("新闻来源响应格式无效");
+        expect(() => validateSourceBatchResponse(invalidBatch, { since })).toThrow("新闻来源响应格式无效");
+        expect(() => validateSourceItemsResponse(single, "hackernews")).toThrow("新闻来源响应格式无效");
+        expect(() => validateSourceBatchResponse(invalidBatch)).toThrow("新闻来源响应格式无效");
+    });
+
+    it.each([
+        { dates: [{ pubDate: 200_000_000_000 }] },
+        { dates: [{ pubDate: "200000000" }] },
+        { dates: [{ pubDate: undefined, extra: { date: 200_000_000_000 } }] },
+        { dates: [] },
+    ])("accepts eligible items and empty filtered results %#", ({ dates }) => {
+        const data = { ...source, items: dates.map((date) => ({ ...source.items[0], ...date })) };
+        const since = 200_000_000_000;
+        const itemCount = data.items.length;
+        const single = {
+            data,
+            meta: {
+                generatedAt: 100,
+                sourceId: "hackernews",
+                status: "success",
+                itemCount,
+                unfilteredItemCount: 1,
+                since,
+            },
+            errors: [],
+        };
+        const filteredBatch = {
+            ...batch,
+            data: [data],
+            meta: { ...batch.meta, itemCount, filters: { ...batch.meta.filters, since } },
+        };
+        expect(validateSourceItemsResponse(single, "hackernews", { since }).data.items).toHaveLength(itemCount);
+        expect(validateSourceBatchResponse(filteredBatch, { since }).data[0].items).toHaveLength(itemCount);
     });
 
     it("rejects a mismatched bridge or single source identity and strips unknown fields", () => {

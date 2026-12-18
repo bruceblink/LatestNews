@@ -113,7 +113,14 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
                         id: "zhihu",
                         status: "success",
                         updatedTime: now,
-                        items: [{ id: "rolling", title, url: "https://example.test/rolling", pubDate: now }],
+                        items: [
+                            {
+                                id: "rolling",
+                                title,
+                                url: "https://example.test/rolling",
+                                pubDate: batchCalls === 4 ? payload.since - 1 : now,
+                            },
+                        ],
                     },
                 ],
                 meta: {
@@ -128,7 +135,7 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
                         sourceIds: ["zhihu"],
                         columns: [],
                         types: [],
-                        ...(batchCalls < 3 ? { since: payload.since } : {}),
+                        ...(batchCalls !== 3 ? { since: payload.since } : {}),
                     },
                 },
                 errors: [],
@@ -152,6 +159,16 @@ test("uses a scoped recent Feed snapshot on reload and recalculates the rolling 
     const storageKey = "latestnews:offline-feed-snapshots";
     const before = await page.evaluate((key) => localStorage.getItem(key), storageKey);
     await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
+
+    // Matching metadata is insufficient if the returned article is outside the requested window.
+    const refresh = page.getByRole("button", { name: "刷新", exact: true });
+    await expect(refresh).toBeEnabled();
+    await refresh.click();
+    await expect.poll(() => batchCalls).toBe(4);
+    await expect(refresh).toBeEnabled();
     await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
     expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
