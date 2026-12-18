@@ -187,15 +187,16 @@ test("rejects malformed remote refresh and preserves the previous Feed and offli
     );
     await page.route("**/api/v1/sources/batch", async (route) => {
         const now = Date.now();
-        if (++batchCalls > 1) {
+        if (++batchCalls === 2) {
             await route.fulfill({ json: { data: [{ id: "zhihu", status: "unknown", items: [] }], meta: {} } });
             return;
         }
+        const sourceId = batchCalls === 3 ? "ext.unrequested-source.latest" : "zhihu";
         await route.fulfill({
             json: {
                 data: [
                     {
-                        id: "zhihu",
+                        id: sourceId,
                         status: "success",
                         updatedTime: now,
                         items: [{ id: "valid", title, url: "https://example.test/valid" }],
@@ -209,7 +210,7 @@ test("rejects malformed remote refresh and preserves the previous Feed and offli
                     omittedSourceIds: [],
                     itemCount: 1,
                     unfilteredItemCount: 1,
-                    filters: { sourceIds: ["zhihu"], columns: [], types: [] },
+                    filters: { sourceIds: [sourceId], columns: [], types: [] },
                 },
                 errors: [],
             },
@@ -221,6 +222,16 @@ test("rejects malformed remote refresh and preserves the previous Feed and offli
     const before = await page.evaluate((key) => localStorage.getItem(key), storageKey);
     expect(before).toContain(title);
     await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
+    await expect(page.getByRole("link", { name: title })).toBeVisible();
+    expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);
+
+    // A valid-looking envelope for a source outside the request must not replace the snapshot either.
+    const refresh = page.getByRole("button", { name: "刷新", exact: true });
+    await expect(refresh).toBeEnabled();
+    await refresh.click();
+    await expect.poll(() => batchCalls).toBe(3);
+    await expect(refresh).toBeEnabled();
     await expect(page.getByRole("status").getByText("Feed 更新失败，已保留上次内容。")).toBeVisible();
     await expect(page.getByRole("link", { name: title })).toBeVisible();
     expect(await page.evaluate((key) => localStorage.getItem(key), storageKey)).toBe(before);

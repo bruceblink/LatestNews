@@ -356,6 +356,11 @@ describe("desktop local crawler routing", () => {
         await expect(fetchSourceBatchV1(query)).resolves.toEqual(response);
     });
 
+    it("rejects an unrelated batch source before exposing its articles", async () => {
+        mockMyFetch.mockResolvedValue(createBatchEnvelope([remoteSource]));
+        await expect(fetchSourceBatchV1({ sources: ["weibo"] })).rejects.toMatchObject({ status: 502 });
+    });
+
     it("rejects a malformed remote batch before exposing it to the Feed", async () => {
         mockMyFetch.mockResolvedValue({ data: [], meta: {} });
         await expect(fetchSourceBatchV1({ sources: ["hackernews"] })).rejects.toMatchObject({ status: 502 });
