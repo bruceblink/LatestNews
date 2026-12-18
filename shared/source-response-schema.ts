@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import dataSources from "./data-sources";
 import { isKnownCode } from "./source-error";
 import { wireNewsItemSchema } from "./news-item-schema";
 import { sourceResponseStatuses } from "./source-response-status";
@@ -140,7 +141,8 @@ export function validateSourceBatchResponse(value: unknown, payload?: SourceBatc
         payload &&
         (!matchesSourceFilters(parsed.data.meta.filters, payload) ||
             !matchesSelectorEcho(parsed.data.meta.filters.columns, payload.column) ||
-            !matchesSelectorEcho(parsed.data.meta.filters.types, payload.type))
+            !matchesSelectorEcho(parsed.data.meta.filters.types, payload.type) ||
+            !matchesExplicitSourceScope(parsed.data, payload))
     )
         throw invalidResponse();
     return parsed.data;
@@ -163,4 +165,27 @@ function matchesSourceFilters(
 function matchesSelectorEcho(echo: string[], request: string | string[] | undefined): boolean {
     const expected = normalizeSourceBatchSelector(request);
     return echo.length === expected.length && echo.every((value, index) => value === expected[index]);
+}
+
+// Column/type selection is expanded by the remote catalog, so it cannot be
+// reconstructed from the client's potentially different source catalog.
+function matchesExplicitSourceScope(response: SourceBatchResponse, request: SourceBatchPayload): boolean {
+    if (normalizeSourceBatchSelector(request.column).length || normalizeSourceBatchSelector(request.type).length)
+        return true;
+    const requested = [
+        ...normalizeSourceBatchSelector(request.sources),
+        ...normalizeSourceBatchSelector(request.source),
+    ];
+    if (!requested.length) return true;
+    const selected = new Set<string>();
+    const diagnosticIds = new Set(requested);
+    for (const id of requested) {
+        const canonicalId = Object.hasOwn(dataSources, id) ? (dataSources[id as SourceID].redirect ?? id) : id;
+        selected.add(canonicalId);
+        diagnosticIds.add(canonicalId);
+    }
+    return (
+        response.meta.filters.sourceIds.every((id) => selected.has(id)) &&
+        response.errors.every((error) => error.sourceId === undefined || diagnosticIds.has(error.sourceId))
+    );
 }

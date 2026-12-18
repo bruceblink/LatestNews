@@ -120,6 +120,64 @@ describe("source response contract", () => {
         expect(validateSourceBatchResponse(response, { column: "unknown" })).toEqual(response);
     });
 
+    it("rejects an unrelated selected source even when the batch is internally consistent", () => {
+        expect(() => validateSourceBatchResponse(batch, { sources: ["weibo"] })).toThrow("新闻来源响应格式无效");
+    });
+
+    it("rejects an unrelated omitted source in an otherwise valid batch", () => {
+        const response = {
+            ...batch,
+            meta: {
+                ...batch.meta,
+                requestedSourceCount: 2,
+                partial: true,
+                omittedSourceIds: ["weibo"],
+                filters: { ...batch.meta.filters, sourceIds: ["hackernews", "weibo"] },
+            },
+        };
+        expect(() => validateSourceBatchResponse(response, { sources: ["hackernews"] })).toThrow(
+            "新闻来源响应格式无效"
+        );
+    });
+
+    it("rejects source-specific errors unrelated to explicit selection", () => {
+        const response = {
+            ...batch,
+            meta: { ...batch.meta, partial: true },
+            errors: [{ sourceId: "weibo", message: "unrelated error" }],
+        };
+        expect(() => validateSourceBatchResponse(response, { source: "hackernews" })).toThrow("新闻来源响应格式无效");
+    });
+
+    it("accepts explicit sources, canonical redirects and unknown remote IDs without a local catalog lookup", () => {
+        for (const id of ["v2ex-share", "ext.remote-provider.latest", "unknown-remote-source"]) {
+            const response = {
+                ...batch,
+                data: [{ ...source, id }],
+                meta: { ...batch.meta, filters: { ...batch.meta.filters, sourceIds: [id] } },
+            };
+            expect(validateSourceBatchResponse(response, { source: id === "v2ex-share" ? " v2ex " : id })).toEqual(
+                response
+            );
+        }
+        expect(
+            validateSourceBatchResponse(batch, { source: ["hackernews"], sources: ["weibo", "hackernews"] })
+        ).toEqual(batch);
+    });
+
+    it("keeps invalid explicit source diagnostics, legitimate partial batches and remote selector expansion", () => {
+        const response = {
+            ...batch,
+            meta: { ...batch.meta, requestedSourceCount: 2, partial: true },
+            errors: [{ sourceId: "unknown-remote-source", message: "Invalid source id" }],
+        };
+        expect(validateSourceBatchResponse(response, { sources: ["hackernews", "unknown-remote-source"] })).toEqual(
+            response
+        );
+        const expanded = { ...batch, meta: { ...batch.meta, filters: { ...batch.meta.filters, columns: ["tech"] } } };
+        expect(validateSourceBatchResponse(expanded, { source: "weibo", column: "tech" })).toEqual(expanded);
+    });
+
     it("requires single source response filters to match the request", () => {
         const response = {
             data: source,
